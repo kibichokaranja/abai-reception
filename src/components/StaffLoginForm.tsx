@@ -1,7 +1,9 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { StaffUserRole } from "@/lib/types";
+import { resolvePostLoginPath } from "@/lib/staff-routes";
 
 type Props = {
   title?: string;
@@ -10,12 +12,32 @@ type Props = {
   loginPath?: string;
 };
 
-export function StaffLoginForm({
-  title = "Owner login",
+export function StaffLoginForm(props: Props) {
+  return (
+    <Suspense fallback={<StaffLoginFormFallback title={props.title} />}>
+      <StaffLoginFormInner {...props} />
+    </Suspense>
+  );
+}
+
+function StaffLoginFormFallback({ title }: { title?: string }) {
+  return (
+    <div className="mx-auto mt-10 max-w-md space-y-4 rounded-2xl border border-abai-navy/10 bg-white p-6 shadow-sm">
+      <h1 className="font-display text-3xl font-semibold text-abai-navy">
+        {title ?? "Staff login"}
+      </h1>
+      <p className="text-sm text-abai-muted">Loading…</p>
+    </div>
+  );
+}
+
+function StaffLoginFormInner({
+  title = "Staff login",
   description = "Sign in with your username and password. Until users are created, the env bootstrap password alone still works.",
-  loginPath = "/api/staff/login",
+  loginPath = "/api/login",
 }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -36,10 +58,18 @@ export function StaffLoginForm({
           password,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        role?: StaffUserRole;
+      };
       if (!res.ok) {
         throw new Error(data.error || "Login failed");
       }
+      const next = searchParams.get("next");
+      const destination = data.role
+        ? resolvePostLoginPath(data.role, next)
+        : "/login";
+      router.replace(destination);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
