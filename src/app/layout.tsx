@@ -1,19 +1,42 @@
 import type { Metadata } from "next";
-import { Cormorant_Garamond, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import { PoweredByFooter } from "@/components/PoweredByFooter";
 import "./globals.css";
 
-const outfit = Outfit({
+/** Self-hosted so `next build` does not fetch Google Fonts (flaky on Vercel). */
+const outfit = localFont({
+  src: [
+    { path: "./fonts/Outfit-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/Outfit-latin-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/Outfit-latin-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/Outfit-latin-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-outfit",
-  subsets: ["latin"],
   display: "swap",
+  fallback: ["system-ui", "sans-serif"],
 });
 
-const cormorant = Cormorant_Garamond({
+const cormorant = localFont({
+  src: [
+    {
+      path: "./fonts/CormorantGaramond-latin-500.woff2",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "./fonts/CormorantGaramond-latin-600.woff2",
+      weight: "600",
+      style: "normal",
+    },
+    {
+      path: "./fonts/CormorantGaramond-latin-700.woff2",
+      weight: "700",
+      style: "normal",
+    },
+  ],
   variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
   display: "swap",
+  fallback: ["Georgia", "serif"],
 });
 
 export const metadata: Metadata = {
