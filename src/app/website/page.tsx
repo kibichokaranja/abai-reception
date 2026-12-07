@@ -1,9 +1,13 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { BrandHeader } from "@/components/BrandHeader";
-import { StaffLoginForm } from "@/components/StaffLoginForm";
 import { WebsiteApiStatus } from "@/components/WebsiteApiStatus";
 import { getStaffSession, websiteApiKeyConfigured } from "@/lib/staff-auth";
 import { staffGreetingForSession } from "@/lib/staff-greeting";
+import {
+  homePathForRole,
+  loginRedirectForPortal,
+} from "@/lib/staff-routes";
 
 function requestOrigin(headerStore: Headers): string {
   const host =
@@ -15,10 +19,14 @@ function requestOrigin(headerStore: Headers): string {
 
 export default async function WebsiteApiPage() {
   const session = await getStaffSession();
-  const authenticated = session?.role === "website_api";
-  const greeting = authenticated
-    ? await staffGreetingForSession(session)
-    : null;
+  if (!session) {
+    redirect(loginRedirectForPortal("/website"));
+  }
+  if (session.role !== "website_api") {
+    redirect(homePathForRole(session.role));
+  }
+
+  const greeting = await staffGreetingForSession(session);
   const headerStore = await headers();
   const origin = requestOrigin(headerStore);
   const publicReviewsPath = "/reviews";
@@ -27,25 +35,17 @@ export default async function WebsiteApiPage() {
   return (
     <div className="min-h-dvh pb-20">
       <BrandHeader compact greeting={greeting} />
-      {authenticated ? (
-        <WebsiteApiStatus
-          status={{
-            apiKeyConfigured: websiteApiKeyConfigured(),
-            publicReviewsUrl: origin
-              ? `${origin}${publicReviewsPath}`
-              : publicReviewsPath,
-            websiteApiEndpoint: origin ? `${origin}${apiPath}` : apiPath,
-            authHint:
-              "Authorize with Authorization: Bearer <WEBSITE_API_KEY> or X-Api-Key: <WEBSITE_API_KEY>.",
-          }}
-        />
-      ) : (
-        <StaffLoginForm
-          title="Website API login"
-          description="Sign in with your Website API username and password. This portal shows connection status for linking the hotel website to guest reviews — not a feedback desk."
-          loginPath="/api/website/login"
-        />
-      )}
+      <WebsiteApiStatus
+        status={{
+          apiKeyConfigured: websiteApiKeyConfigured(),
+          publicReviewsUrl: origin
+            ? `${origin}${publicReviewsPath}`
+            : publicReviewsPath,
+          websiteApiEndpoint: origin ? `${origin}${apiPath}` : apiPath,
+          authHint:
+            "Authorize with Authorization: Bearer <WEBSITE_API_KEY> or X-Api-Key: <WEBSITE_API_KEY>.",
+        }}
+      />
     </div>
   );
 }

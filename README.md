@@ -3,10 +3,12 @@
 Front-desk / QR guest feedback for **Abai Lodges & Spa** (“Exclusivity Redefined”).
 
 - Guest kiosk form at `/` — **Guest Feedback**; conditional questions by services; room number; **server-side IP geofence** (no browser location prompt); consent required; thank-you welcome-back copy; footer **Powered by OrbitXSolutions** (pink **X**)
-- **Owner** at `/staff` — username + password (or env bootstrap); time-of-day greeting after login; analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (incl. grantable **approve pending** for management); **all rights**
-- **Management** at `/management` — title **Management**; time-of-day greeting after login; can **see** pending; approves live reviews only when owner grants **Approve pending reviews**
-- **IT manager** at `/it` — time-of-day greeting after login; review gate: approve/reject pending before live system (owner can also approve); mark irrelevant
-- **Staff desk** at `/reception` — time-of-day greeting after login; **approved** feedback only; visibility controlled by owner
+- **Staff login** at **`/login`** — one shared username + password page for every staff role (and admin/owner); after sign-in you are routed to your role dashboard. Unauthenticated visits to `/staff`, `/management`, `/reception`, `/it`, or `/website` redirect here (optional `?next=`).
+- **Owner** dashboard `/staff` — time-of-day greeting after login; analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (incl. grantable **approve pending** for management); **all rights**
+- **Management** dashboard `/management` — title **Management**; time-of-day greeting after login; can **see** pending; approves live reviews only when owner grants **Approve pending reviews**
+- **IT manager** dashboard `/it` — time-of-day greeting after login; review gate: approve/reject pending before live system (owner can also approve); mark irrelevant
+- **Staff desk** dashboard `/reception` — time-of-day greeting after login; **approved** feedback only; visibility controlled by owner
+- **Website API** status `/website` — tiny connection status for `website_api` users (not a feedback desk)
 - **Public reviews** at `/reviews` — copy: The most recent guest reviews at Abai Lodges & Spa.; shows all-time **reviews submitted** count; **Website API** and `/api/public/reviews` select the same positive list (overall ≥ 4, last 3 months, expire after 1 year; up to 10) plus `totalSubmitted`
 - Supabase Postgres + RLS; Vercel-ready Next.js App Router + Tailwind
 
@@ -14,7 +16,7 @@ Front-desk / QR guest feedback for **Abai Lodges & Spa** (“Exclusivity Redefin
 
 - Next.js 15 (App Router) + Tailwind CSS 4
 - Supabase (`guest_feedback` + `staff_users` + `dashboard_permissions`)
-- Env bootstrap passwords + DB users; signed cookie session (`role: owner | management | reception | it_manager`)
+- Env bootstrap passwords + DB users; signed cookie session (`role: owner | management | reception | it_manager | website_api`); shared `/login` + `/api/login`
 
 ## Local setup
 
@@ -25,7 +27,19 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) (guest), [/staff](http://localhost:3000/staff), [/management](http://localhost:3000/management), [/it](http://localhost:3000/it), [/reception](http://localhost:3000/reception), [/reviews](http://localhost:3000/reviews).
+Open [http://localhost:3000](http://localhost:3000) (guest), **[/login](http://localhost:3000/login)** (all staff), [/staff](http://localhost:3000/staff), [/management](http://localhost:3000/management), [/it](http://localhost:3000/it), [/reception](http://localhost:3000/reception), [/website](http://localhost:3000/website), [/reviews](http://localhost:3000/reviews).
+
+### Staff login routing
+
+| Role (`staff_users.role`) | After `/login` |
+|---------------------------|----------------|
+| `owner` | `/staff` |
+| `management` | `/management` |
+| `reception` | `/reception` |
+| `it_manager` | `/it` |
+| `website_api` | `/website` |
+
+Already signed in? Visiting `/login` sends you to your role home. Env bootstrap passwords (no username) still work per role until that role has an active DB user.
 
 ## Supabase
 
@@ -98,7 +112,7 @@ Repo includes `vercel.json` with `"framework": "nextjs"`.
 1. Import `kibichokaranja/abai-reception`.
 2. Paste env vars for Production (especially `ABAI_GEOFENCE_ALLOWLIST`, `IT_MANAGER_PASSWORD`, `WEBSITE_API_KEY`).
 3. Run any missing SQL (especially `20260341` for per-user visibility) → **Redeploy**.
-4. Guest `/` · Owner `/staff` · Management `/management` · IT `/it` · Staff desk `/reception` · Website API `/website` · Reviews `/reviews` (after thank-you, kiosk dwells ~5 minutes then returns to `/`; “Back to feedback form” always available).
+4. Guest `/` · Staff login `/login` · Owner `/staff` · Management `/management` · IT `/it` · Staff desk `/reception` · Website API `/website` · Reviews `/reviews` (after thank-you, kiosk dwells ~5 minutes then returns to `/`; “Back to feedback form” always available).
 
 ## Guest questions
 
@@ -112,7 +126,7 @@ New submissions start **pending** until **IT manager** or **owner** (or manageme
 
 ## Website reviews API
 
-Portal: **`/website`** — tiny Abai-branded connection status for `website_api` users (API key configured or not, public `/reviews` URL, endpoint path). Not a feedback desk. Create a Website API staff user in the owner UI; there is no env bootstrap password for this role.
+Portal: sign in at **`/login`**, then **`/website`** — tiny Abai-branded connection status for `website_api` users (API key configured or not, public `/reviews` URL, endpoint path). Not a feedback desk. Create a Website API staff user in the owner UI; there is no env bootstrap password for this role.
 
 ```http
 GET /api/website/reviews
@@ -138,7 +152,7 @@ Returns up to **10** most recent **positive** approved reviews with comments fro
 ## Smoke-test (after SQL + Redeploy)
 
 1. `/` — Guest Feedback; no location prompt; off-network IP → exact Help Desk off-site error; print blanked; copy discourage. Room number only when Accommodation is selected. OS screenshots/camera photos cannot be blocked.
-2. `/staff` — owner: create user appears immediately under Staff users **and** Dashboard visibility; assign rights per user (not only Management/Staff desk slots).
+2. `/login` — shared staff sign-in; owner lands on `/staff` (create user appears under Staff users **and** Dashboard visibility; assign rights per user).
 3. `/management` — pending visible; Approve only if grant on for that user; no Mark irrelevant.
 4. `/it` — opens on pending review gate; Approve → appears on approved dashboards + `/reviews`.
 5. `/reviews` — Abai navy/gold branding; copy says The most recent guest reviews at Abai Lodges & Spa.; shows “N reviews submitted” (all-time submissions); list remains positive-only, approved, up to 10.

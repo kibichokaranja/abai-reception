@@ -131,7 +131,130 @@ export async function hasActiveDbUserForRole(role: StaffRole): Promise<boolean> 
 }
 
 /**
- * Authenticate a portal login.
+ * Shared staff login (any role).
+ * DB users: username + password; role comes from the staff_users row.
+ * Env bootstrap (empty username, only while no DB user for that role): try
+ * owner → management → it_manager → reception passwords in that order.
+ * website_api has no env bootstrap.
+ */
+export async function authenticateSharedLogin(options: {
+  username?: string;
+  password: string;
+}): Promise<
+  | { ok: true; role: StaffRole; userId?: string }
+  | { ok: false; error: string; status: number }
+> {
+  const password = options.password;
+  const username = options.username?.trim() ?? "";
+
+  if (!password) {
+    return { ok: false, error: "Password is required", status: 400 };
+  }
+
+  if (username.length > 0) {
+    try {
+      const supabase = getSupabaseAdminClient();
+      const { data, error } = await supabase
+        .from("staff_users")
+        .select("id, password_hash, role, active, username")
+        .eq("username", username)
+        .maybeSingle();
+
+      if (error) {
+        console.error("staff_users login select failed", error);
+        return {
+          ok: false,
+          error:
+            "Could not look up users. Run supabase/migrations/20260330_staff_users.sql if not applied.",
+          status: 500,
+        };
+      }
+      if (!data || !data.active) {
+        return {
+          ok: false,
+          error: "Incorrect username or password",
+          status: 401,
+        };
+      }
+
+      const role = normalizeRole(data.role);
+      if (!role) {
+        return {
+          ok: false,
+          error: "Incorrect username or password",
+          status: 401,
+        };
+      }
+
+      const match = await verifyStaffPasswordHash(password, data.password_hash);
+      if (!match) {
+        return {
+          ok: false,
+          error: "Incorrect username or password",
+          status: 401,
+        };
+      }
+      return { ok: true, role, userId: data.id as string };
+    } catch (err) {
+      console.error(err);
+      return {
+        ok: false,
+        error: "Staff user login is unavailable (check Supabase service role).",
+        status: 503,
+      };
+    }
+  }
+
+  const bootstrapRoles: StaffRole[] = [
+    "owner",
+    "management",
+    "it_manager",
+    "reception",
+  ];
+
+  let anyBootstrapAvailable = false;
+  for (const role of bootstrapRoles) {
+    if (await hasActiveDbUserForRole(role)) continue;
+
+    const configured =
+      role === "owner"
+        ? staffPasswordConfigured()
+        : role === "management"
+          ? managementPasswordConfigured()
+          : role === "it_manager"
+            ? itManagerPasswordConfigured()
+            : receptionPasswordConfigured();
+
+    if (!configured) continue;
+    anyBootstrapAvailable = true;
+
+    const envOk =
+      role === "owner"
+        ? verifyStaffPassword(password)
+        : role === "management"
+          ? verifyManagementPassword(password)
+          : role === "it_manager"
+            ? verifyItManagerPassword(password)
+            : verifyReceptionPassword(password);
+
+    if (envOk) {
+      return { ok: true, role };
+    }
+  }
+
+  if (!anyBootstrapAvailable) {
+    return {
+      ok: false,
+      error: "Username is required",
+      status: 400,
+    };
+  }
+
+  return { ok: false, error: "Incorrect password", status: 401 };
+}
+
+/**
+ * Authenticate a portal login for a specific role (legacy per-portal APIs).
  * DB users: require username + password only (display name is create-user metadata).
  * Env bootstrap (only while no DB user for role): password only; username optional.
  */
