@@ -1,14 +1,19 @@
 import { BrandHeader } from "@/components/BrandHeader";
 import { StaffFeedbackList } from "@/components/StaffFeedbackList";
 import { StaffLoginForm } from "@/components/StaffLoginForm";
-import { isItManagerAuthenticated } from "@/lib/staff-auth";
+import { getStaffSession } from "@/lib/staff-auth";
+import { staffGreetingForSession } from "@/lib/staff-greeting";
 
 export default async function ItManagerPage() {
-  const authenticated = await isItManagerAuthenticated();
+  const session = await getStaffSession();
+  const authenticated = session?.role === "it_manager";
+  const greeting = authenticated
+    ? await staffGreetingForSession(session)
+    : null;
 
   return (
     <div className="min-h-dvh pb-20">
-      <BrandHeader compact />
+      <BrandHeader compact greeting={greeting} />
       {authenticated ? (
         <StaffFeedbackList
           title="IT manager"

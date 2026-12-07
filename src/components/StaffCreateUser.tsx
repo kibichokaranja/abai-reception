@@ -2,6 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { notifyStaffUsersChanged } from "@/lib/staff-users-events";
+import {
+  STAFF_USERNAME_HTML_PATTERN,
+  STAFF_USERNAME_MAX,
+  STAFF_USERNAME_MIN,
+  STAFF_USERNAME_PATTERN_HINT,
+  validateStaffUsername,
+} from "@/lib/staff-username";
 import { STAFF_USER_ROLES, type StaffUserRole } from "@/lib/types";
 
 type StaffUserRow = {
@@ -62,6 +69,11 @@ export function StaffCreateUser() {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    const usernameCheck = validateStaffUsername(username);
+    if (!usernameCheck.ok) {
+      setError(usernameCheck.error);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/staff/users", {
@@ -70,7 +82,7 @@ export function StaffCreateUser() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           displayName,
-          username,
+          username: usernameCheck.username,
           password,
           role,
         }),
@@ -215,8 +227,11 @@ export function StaffCreateUser() {
           <input
             type="text"
             required
-            minLength={2}
-            maxLength={64}
+            minLength={STAFF_USERNAME_MIN}
+            maxLength={STAFF_USERNAME_MAX}
+            pattern={STAFF_USERNAME_HTML_PATTERN}
+            title={`Username may only contain ${STAFF_USERNAME_PATTERN_HINT}`}
+            placeholder="e.g. bgitonga@abai.ke"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             className="block min-h-10 rounded-lg border border-abai-navy/15 px-3"
