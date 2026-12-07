@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { TapChoices } from "@/components/TapChoices";
 import {
   COMMENT_MAX_LENGTH,
@@ -16,7 +17,8 @@ import {
   type ValueForMoneyChoice,
 } from "@/lib/types";
 
-const RESET_MS = 5000;
+/** Brief thank-you pause before sending the kiosk to /reviews. */
+const THANKS_MS = 5000;
 
 type RatingOrNa = number | "na";
 
@@ -152,6 +154,7 @@ function buildQuestionNumbers(opts: {
 }
 
 export function GuestFeedbackForm() {
+  const router = useRouter();
   const [form, setForm] = useState<FormState>(emptyForm);
   const [consentChecked, setConsentChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -185,13 +188,10 @@ export function GuestFeedbackForm() {
   useEffect(() => {
     if (!thanks) return;
     const timer = window.setTimeout(() => {
-      setForm(emptyForm);
-      setConsentChecked(false);
-      setThanks(false);
-      setError(null);
-    }, RESET_MS);
+      router.push("/reviews?from=thanks");
+    }, THANKS_MS);
     return () => window.clearTimeout(timer);
-  }, [thanks]);
+  }, [thanks, router]);
 
   useEffect(() => {
     setForm((prev) => {
@@ -319,7 +319,7 @@ export function GuestFeedbackForm() {
           We look forward to welcoming you back to Abai Lodges &amp; Spa.
         </p>
         <p className="mt-8 text-sm text-abai-muted">
-          Resetting for the next guest…
+          Taking you to guest reviews…
         </p>
       </div>
     );

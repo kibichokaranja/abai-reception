@@ -1,4 +1,5 @@
 import { BrandHeader } from "@/components/BrandHeader";
+import { ReviewsKioskControls } from "@/components/ReviewsKioskControls";
 import {
   countAllGuestFeedbackSubmissions,
   queryPublicReviewCandidates,
@@ -43,8 +44,16 @@ function formatSubmittedCount(n: number): string {
   return n.toLocaleString("en-US");
 }
 
-export default async function PublicReviewsPage() {
+type PageProps = {
+  searchParams?: Promise<{ from?: string | string[] }>;
+};
+
+export default async function PublicReviewsPage({ searchParams }: PageProps) {
   const { reviews, totalSubmitted } = await loadReviewsPage();
+  const params = (await searchParams) ?? {};
+  const fromRaw = params.from;
+  const from = Array.isArray(fromRaw) ? fromRaw[0] : fromRaw;
+  const autoReturn = from === "thanks";
 
   return (
     <div className="min-h-dvh pb-20">
@@ -113,6 +122,8 @@ export default async function PublicReviewsPage() {
             ))}
           </ul>
         )}
+
+        <ReviewsKioskControls autoReturn={autoReturn} />
       </main>
     </div>
   );
