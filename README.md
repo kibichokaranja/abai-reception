@@ -98,7 +98,7 @@ Repo includes `vercel.json` with `"framework": "nextjs"`.
 1. Import `kibichokaranja/abai-reception`.
 2. Paste env vars for Production (especially `ABAI_GEOFENCE_ALLOWLIST`, `IT_MANAGER_PASSWORD`, `WEBSITE_API_KEY`).
 3. Run any missing SQL (especially `20260341` for per-user visibility) → **Redeploy**.
-4. Guest `/` · Owner `/staff` · Management `/management` · IT `/it` · Staff desk `/reception` · Reviews `/reviews`.
+4. Guest `/` · Owner `/staff` · Management `/management` · IT `/it` · Staff desk `/reception` · Website API `/website` · Reviews `/reviews` (after thank-you, kiosk dwells ~5 minutes then returns to `/`; “Back to feedback form” always available).
 
 ## Guest questions
 
@@ -111,6 +111,8 @@ Identity: **Name**, **Phone**, **Room number** (optional). Visit date is still s
 New submissions start **pending** until **IT manager** or **owner** (or management with the approve-reviews grant) approves. Management can always **view** pending. **Mark irrelevant** is IT manager + owner only. Dashboards (except pending queues) show **approved** only.
 
 ## Website reviews API
+
+Portal: **`/website`** — tiny Abai-branded connection status for `website_api` users (API key configured or not, public `/reviews` URL, endpoint path). Not a feedback desk. Create a Website API staff user in the owner UI; there is no env bootstrap password for this role.
 
 ```http
 GET /api/website/reviews

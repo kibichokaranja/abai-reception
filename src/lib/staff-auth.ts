@@ -202,12 +202,13 @@ export async function authenticatePortalLogin(options: {
   }
 
   // Env password bootstrap — only while no DB user exists for the role.
-  // website_api has no portal login; use WEBSITE_API_KEY on /api/website/*.
+  // website_api has no env bootstrap; portal login requires a DB user, and
+  // the integration key remains WEBSITE_API_KEY on /api/website/reviews.
   if (options.role === "website_api") {
     return {
       ok: false,
       error:
-        "Website API uses WEBSITE_API_KEY on /api/website/reviews — not a portal login.",
+        "Website API portal login requires an active Website API user (username + password). There is no env bootstrap password — set WEBSITE_API_KEY for the reviews API.",
       status: 400,
     };
   }
@@ -338,6 +339,11 @@ export async function isReceptionAuthenticated(): Promise<boolean> {
 export async function isItManagerAuthenticated(): Promise<boolean> {
   const session = await getStaffSession();
   return session?.role === "it_manager";
+}
+
+export async function isWebsiteApiAuthenticated(): Promise<boolean> {
+  const session = await getStaffSession();
+  return session?.role === "website_api";
 }
 
 /** Owner always fully entitled — never Unauthorized on owner-gated actions. */

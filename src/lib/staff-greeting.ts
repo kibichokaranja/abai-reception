@@ -32,6 +32,7 @@ function bootstrapLabel(role: StaffSession["role"]): string {
   if (role === "management") return "Management";
   if (role === "reception") return STAFF_DESK_LABEL;
   if (role === "it_manager") return "IT manager";
+  if (role === "website_api") return "Website API";
   return "Owner";
 }
 
@@ -74,7 +75,6 @@ export async function staffGreetingForSession(
   session: StaffSession | null,
 ): Promise<string | null> {
   if (!session) return null;
-  if (session.role === "website_api") return null;
   const name = await resolveStaffGreetingName(session);
   return formatStaffGreeting(name);
 }
