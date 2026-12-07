@@ -3,10 +3,10 @@
 Front-desk / QR guest feedback for **Abai Lodges & Spa** (“Exclusivity Redefined”).
 
 - Guest kiosk form at `/` — **Guest Feedback**; conditional questions by services; room number; **server-side IP geofence** (no browser location prompt); consent required; thank-you welcome-back copy; footer **Powered by OrbitXSolutions** (pink **X**)
-- **Owner** at `/staff` — username + password (or env bootstrap); analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles), **dashboard visibility** editor (incl. grantable **approve pending** for management); **all rights**
-- **Management** at `/management` — title **Management**; can **see** pending; approves live reviews only when owner grants **Approve pending reviews**
-- **IT manager** at `/it` — review gate: approve/reject pending before live system (owner can also approve); mark irrelevant
-- **Staff desk** at `/reception` — **approved** feedback only; visibility controlled by owner
+- **Owner** at `/staff` — username + password (or env bootstrap); time-of-day greeting after login; analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (incl. grantable **approve pending** for management); **all rights**
+- **Management** at `/management` — title **Management**; time-of-day greeting after login; can **see** pending; approves live reviews only when owner grants **Approve pending reviews**
+- **IT manager** at `/it` — time-of-day greeting after login; review gate: approve/reject pending before live system (owner can also approve); mark irrelevant
+- **Staff desk** at `/reception` — time-of-day greeting after login; **approved** feedback only; visibility controlled by owner
 - **Public reviews** at `/reviews` — copy: The most recent guest reviews at Abai Lodges & Spa.; shows all-time **reviews submitted** count; **Website API** and `/api/public/reviews` select the same positive list (overall ≥ 4, last 3 months, expire after 1 year; up to 10) plus `totalSubmitted`
 - Supabase Postgres + RLS; Vercel-ready Next.js App Router + Tailwind
 
@@ -88,6 +88,8 @@ Open [http://localhost:3000](http://localhost:3000) (guest), [/staff](http://loc
 - Legacy `ABAI_GEOFENCE_LAT` / `LNG` / `RADIUS_M` are **ignored** — remove from Vercel after deploy.
 
 Once an active `staff_users` row exists for a role, that role’s env password stops working — use **username + password** instead.
+
+**Usernames** may be email-style (`bgitonga@abai.ke`): letters, numbers, `.` `_` `-` `@` `+`, length 2–64, unique. No DB CHECK constraint on character set — app validation only. Authenticated staff headers greet with Good morning/afternoon/evening (Africa/Nairobi) plus the user’s **name** (`display_name`); env-bootstrap sessions fall back to the role label (e.g. Owner).
 
 ## Vercel deploy
 

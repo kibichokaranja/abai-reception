@@ -3,6 +3,7 @@ import {
   getStaffSessionFromRequest,
   hashStaffPassword,
 } from "@/lib/staff-auth";
+import { validateStaffUsername } from "@/lib/staff-username";
 import { getSupabaseAdminClient } from "@/lib/supabase-admin";
 import { STAFF_USER_ROLES, type StaffUserRole } from "@/lib/types";
 
@@ -118,21 +119,14 @@ export async function POST(request: Request) {
       { status: 400, headers: noStoreHeaders() },
     );
   }
-  if (username.length < 2 || username.length > 64) {
+  const usernameCheck = validateStaffUsername(username);
+  if (!usernameCheck.ok) {
     return NextResponse.json(
-      { error: "Username must be 2–64 characters" },
+      { error: usernameCheck.error },
       { status: 400, headers: noStoreHeaders() },
     );
   }
-  if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
-    return NextResponse.json(
-      {
-        error:
-          "Username may only contain letters, numbers, dots, underscores, and hyphens",
-      },
-      { status: 400, headers: noStoreHeaders() },
-    );
-  }
+  username = usernameCheck.username;
   if (password.length < 8) {
     return NextResponse.json(
       { error: "Password must be at least 8 characters" },
