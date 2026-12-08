@@ -4,9 +4,9 @@ Front-desk / QR guest feedback for **Abai Lodges & Spa** (“Exclusivity Redefin
 
 - Guest kiosk form at `/` — **Guest Feedback**; conditional questions by services; room number; **server-side IP geofence** (no browser location prompt); consent required; thank-you welcome-back copy; footer **Powered by OrbitXSolutions** (pink **X**)
 - **Staff login** at **`/login`** — one shared username + password page for every staff role (and admin/owner); after sign-in you are routed to your role dashboard. Unauthenticated visits to `/staff`, `/management`, `/reception`, `/it`, or `/website` redirect here (optional `?next=`).
-- **Owner** dashboard `/staff` — time-of-day greeting after login; analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (incl. grantable **approve pending** for management); **all rights**
-- **Management** dashboard `/management` — title **Management**; time-of-day greeting after login; can **see** pending; approves live reviews only when owner grants **Approve pending reviews**
-- **IT manager** dashboard `/it` — time-of-day greeting after login; review gate: approve/reject pending before live system (owner can also approve); mark irrelevant
+- **Owner** dashboard `/staff` — time-of-day greeting after login; analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (per-user toggles for management, staff desk, and IT manager, incl. grantable **approve pending**); **all rights**
+- **Management** dashboard `/management` — title **Management**; time-of-day greeting after login; can **see** pending; dashboards / approve live reviews only when owner grants those rights
+- **IT manager** dashboard `/it` — time-of-day greeting after login; review gate + dashboards follow owner visibility toggles (approve defaults on; mark irrelevant stays IT + owner)
 - **Staff desk** dashboard `/reception` — time-of-day greeting after login; **approved** feedback only; visibility controlled by owner
 - **Website API** status `/website` — tiny connection status for `website_api` users (not a feedback desk)
 - **Public reviews** at `/reviews` — copy: The most recent guest reviews at Abai Lodges & Spa.; shows all-time **reviews submitted** count; **Website API** and `/api/public/reviews` select the same positive list (overall ≥ 4, last 3 months, expire after 1 year; up to 10) plus `totalSubmitted`
@@ -70,6 +70,8 @@ Already signed in? Visiting `/login` sends you to your role home. Env bootstrap 
 | [`20260338_staff_users_it_website_roles.sql`](supabase/migrations/20260338_staff_users_it_website_roles.sql) | Roles **`it_manager`** + **`website_api`** |
 | [`20260339_guest_feedback_submit_ip.sql`](supabase/migrations/20260339_guest_feedback_submit_ip.sql) | **`submit_ip`** server geofence audit |
 | [`20260340_dashboard_permissions_approve.sql`](supabase/migrations/20260340_dashboard_permissions_approve.sql) | **`can_approve_feedback`** (owner-grantable for management) |
+| [`20260341_dashboard_user_permissions.sql`](supabase/migrations/20260341_dashboard_user_permissions.sql) | **Per-user** dashboard visibility (`dashboard_user_permissions`) |
+| [`20260342_dashboard_permissions_it_manager.sql`](supabase/migrations/20260342_dashboard_permissions_it_manager.sql) | **IT manager** owner-editable visibility (role-slot + seed existing IT users) |
 
 ### RLS summary
 
@@ -111,7 +113,7 @@ Repo includes `vercel.json` with `"framework": "nextjs"`.
 
 1. Import `kibichokaranja/abai-reception`.
 2. Paste env vars for Production (especially `ABAI_GEOFENCE_ALLOWLIST`, `IT_MANAGER_PASSWORD`, `WEBSITE_API_KEY`).
-3. Run any missing SQL (especially `20260341` for per-user visibility) → **Redeploy**.
+3. Run any missing SQL (especially `20260341` + `20260342` for per-user / IT visibility) → **Redeploy**.
 4. Guest `/` · Staff login `/login` · Owner `/staff` · Management `/management` · IT `/it` · Staff desk `/reception` · Website API `/website` · Reviews `/reviews` (after thank-you, kiosk dwells ~5 minutes then returns to `/`; “Back to feedback form” always available).
 
 ## Guest questions
@@ -122,7 +124,7 @@ Identity: **Name**, **Phone**, **Room number** (optional). Visit date is still s
 - With those services → service-specific questions use **2.1, 2.2, 2.3…**; spa quality comes **before** leisure.
 - Uniform question fonts; consent required; lodge-network IP required.
 
-New submissions start **pending** until **IT manager** or **owner** (or management with the approve-reviews grant) approves. Management can always **view** pending. **Mark irrelevant** is IT manager + owner only. Dashboards (except pending queues) show **approved** only.
+New submissions start **pending** until **owner** (or management / IT manager with the approve-reviews grant) approves. Management and IT can always **view** pending. **Mark irrelevant** is IT manager + owner only. Dashboards (except pending queues) show **approved** only.
 
 ## Website reviews API
 
@@ -139,13 +141,13 @@ Returns up to **10** most recent **positive** approved reviews with comments fro
 
 | Capability | Owner `/staff` | Management `/management` | IT `/it` | Staff desk `/reception` |
 |------------|----------------|--------------------------|----------|-------------------------|
-| Category averages / carousel | ✓ | ✓ (default) | ✓ | ✓ averages (default); no carousel |
-| Feedback list | ✓ | ✓ (default) | ✓ | ✗ (default) |
+| Category averages / carousel | ✓ | grantable (on by default) | grantable (on by default) | ✓ averages (default); no carousel |
+| Feedback list | ✓ | grantable (on by default) | grantable (on by default) | ✗ (default) |
 | See pending | ✓ | ✓ | ✓ | ✗ |
-| Approve / reject (live) | ✓ | grantable | ✓ | ✗ |
+| Approve / reject (live) | ✓ | grantable | grantable (on by default) | ✗ |
 | Mark irrelevant | ✓ | ✗ | ✓ | ✗ |
-| Filters / ≤2.5 / hide irrelevant | ✓ | ✓ (default; no mark) | ✓ | Date only |
-| PDF / Excel export | ✓ | ✗ (default) | ✗ | ✗ |
+| Filters / ≤2.5 / hide irrelevant | ✓ | grantable (on by default) | grantable (on by default) | Date only |
+| PDF / Excel export | ✓ | ✗ (default) | ✗ (default) | ✗ |
 | Create / edit / delete user | ✓ | ✗ | ✗ | ✗ |
 | Edit dashboard visibility (per user) | ✓ | ✗ | ✗ | ✗ |
 

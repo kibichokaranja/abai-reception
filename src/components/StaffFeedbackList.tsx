@@ -418,7 +418,6 @@ export function StaffFeedbackList({
   const showGuestDetails =
     canManageUsers ||
     role === "owner" ||
-    role === "it_manager" ||
     effectivePermissions.show_guest_details;
 
   const load = useCallback(async () => {
@@ -517,9 +516,8 @@ export function StaffFeedbackList({
 
   const allowExport =
     canExport || role === "owner" || effectivePermissions.show_export;
-  // Trust API flags (owner/IT always; management only when grant is on).
-  const canApprove =
-    apiCanApprove || role === "owner" || role === "it_manager";
+  // Trust API flags (owner always; management/IT when grant is on).
+  const canApprove = apiCanApprove || role === "owner";
   // Mark irrelevant: IT manager + admin/owner only (never management/reception).
   const canMarkIrrelevant =
     apiCanMarkIrrelevant || role === "owner" || role === "it_manager";
@@ -751,8 +749,8 @@ export function StaffFeedbackList({
               off-topic, or low-signal (IT manager or owner only). With “Hide
               irrelevant from analytics” on, those rows stay in the table
               (dimmed) but are excluded from averages, carousel, and exports.
-              Live system reviews require <strong>IT manager</strong> or owner
-              approval (or management with the approve-reviews right).
+              Live system reviews require owner approval, or management / IT
+              manager with the approve-reviews right.
             </p>
           ) : null}
         </div>
@@ -794,8 +792,7 @@ export function StaffFeedbackList({
 
       {(effectivePermissions.show_feedback_list ||
         pendingMode ||
-        role === "owner" ||
-        role === "it_manager") && (
+        role === "owner") && (
         <section
           aria-label={
             pendingMode ? "Pending review gate" : "Feedback table"
@@ -817,7 +814,7 @@ export function StaffFeedbackList({
                 {pendingMode
                   ? canApprove
                     ? "Approve or reject submissions before they appear on approved dashboards and public reviews."
-                    : "Pending queue (view only). Approval is limited to IT manager, owner, or management with the grant."
+                    : "Pending queue (view only). Approval requires the approve-reviews grant (or owner)."
                   : countLabel}
               </p>
             </div>

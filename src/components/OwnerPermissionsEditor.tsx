@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  isEditableDashboardRole,
   permissionFieldsForRole,
   type DashboardPermissionKey,
   type DashboardPermissions,
@@ -90,7 +91,8 @@ export function OwnerPermissionsEditor() {
     setError(null);
     setMessage(null);
     try {
-      const role = activeUser.role as DashboardRole;
+      if (!isEditableDashboardRole(activeUser.role)) return;
+      const role = activeUser.role;
       const permissions = Object.fromEntries(
         permissionFieldsForRole(role).map((f) => [f.key, draft[f.key]]),
       );
@@ -125,9 +127,9 @@ export function OwnerPermissionsEditor() {
     }
   }
 
-  const editableRole =
-    activeUser?.role === "management" || activeUser?.role === "reception"
-      ? (activeUser.role as DashboardRole)
+  const editableRole: DashboardRole | null =
+    activeUser && isEditableDashboardRole(activeUser.role)
+      ? activeUser.role
       : null;
 
   return (
@@ -140,10 +142,9 @@ export function OwnerPermissionsEditor() {
           Dashboard visibility
         </h2>
         <p className="mt-1 text-sm text-abai-muted">
-          Owner-only. Assign rights per created staff user (not only generic
-          Management / Staff desk slots). New users appear here immediately
-          after create. Owner and IT manager rights stay fixed; Website API has
-          no dashboard.
+          Owner-only. Assign rights per created staff user (Management, Staff
+          desk, and IT manager). New users appear here immediately after
+          create. Owner rights stay fixed; Website API has no dashboard.
         </p>
       </div>
 
@@ -233,9 +234,9 @@ export function OwnerPermissionsEditor() {
                     </p>
                   ) : (
                     <p className="text-xs text-abai-muted">
-                      “Approve pending reviews” lets this management user
-                      approve or reject into the live system. IT manager and
-                      owner always can.
+                      “Approve pending reviews” lets this user approve or
+                      reject into the live system when checked. Owner always
+                      can. Mark irrelevant stays IT manager + owner only.
                     </p>
                   )}
                 </>

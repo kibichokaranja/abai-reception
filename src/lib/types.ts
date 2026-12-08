@@ -266,9 +266,9 @@ export const STAFF_DESK_LABEL = "Staff desk";
 
 /**
  * Roles that always may approve/reject into the live system.
- * Management may also approve when dashboard_permissions.can_approve_feedback is on.
+ * Management and IT manager may also approve when their can_approve_feedback grant is on.
  */
-export const APPROVER_ROLES: StaffUserRole[] = ["owner", "it_manager"];
+export const APPROVER_ROLES: StaffUserRole[] = ["owner"];
 
 /** Roles that may view the pending approval queue. */
 export const PENDING_VIEW_ROLES: StaffUserRole[] = [
