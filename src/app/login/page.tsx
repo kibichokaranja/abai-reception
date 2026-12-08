@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <BrandHeader compact />
       <StaffLoginForm
         title="Staff login"
-        description="Sign in with your username and password. You’ll be taken to the dashboard for your role. Until users exist for a role, that role’s env bootstrap password alone still works."
+        description="Sign in with your username and password"
         loginPath="/api/login"
       />
     </div>

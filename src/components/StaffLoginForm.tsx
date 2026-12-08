@@ -33,7 +33,7 @@ function StaffLoginFormFallback({ title }: { title?: string }) {
 
 function StaffLoginFormInner({
   title = "Staff login",
-  description = "Sign in with your username and password. Until users are created, the env bootstrap password alone still works.",
+  description = "Sign in with your username and password",
   loginPath = "/api/login",
 }: Props) {
   const router = useRouter();
