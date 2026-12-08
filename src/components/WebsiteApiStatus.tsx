@@ -38,10 +38,6 @@ export function WebsiteApiStatus({ status }: Props) {
           <h1 className="font-display text-3xl font-semibold text-abai-navy sm:text-4xl">
             Website API
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-abai-muted">
-            This portal connects the hotel’s main website to Abai guest reviews.
-            It is not a staff feedback desk.
-          </p>
         </div>
         <button
           type="button"
