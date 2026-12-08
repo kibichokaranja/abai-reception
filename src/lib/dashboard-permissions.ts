@@ -1,7 +1,10 @@
 import { getSupabaseAdminClient } from "@/lib/supabase-admin";
 import type { StaffUserRole } from "@/lib/types";
 
-export type DashboardRole = Extract<StaffUserRole, "management" | "reception">;
+export type DashboardRole = Extract<
+  StaffUserRole,
+  "management" | "reception" | "it_manager"
+>;
 
 export type DashboardPermissions = {
   role: DashboardRole;
@@ -14,10 +17,25 @@ export type DashboardPermissions = {
   show_date_filters: boolean;
   show_low_score_filter: boolean;
   show_export: boolean;
-  /** Management may approve/reject pending reviews when owner grants this. */
+  /** Management / IT manager may approve when owner grants this. */
   can_approve_feedback: boolean;
   updated_at?: string;
 };
+
+/** Roles the owner can toggle dashboard visibility for (per user). */
+export const EDITABLE_DASHBOARD_ROLES: readonly DashboardRole[] = [
+  "management",
+  "reception",
+  "it_manager",
+] as const;
+
+export function isEditableDashboardRole(
+  role: string | null | undefined,
+): role is DashboardRole {
+  return (
+    role === "management" || role === "reception" || role === "it_manager"
+  );
+}
 
 export const DASHBOARD_PERMISSION_FIELDS = [
   {
@@ -33,14 +51,14 @@ export const DASHBOARD_PERMISSION_FIELDS = [
   {
     key: "show_question_carousel" as const,
     label: "Question carousel",
-    hint: "Slide through survey questions (owner + management only; never on staff desk)",
-    roles: ["management"] as const,
+    hint: "Slide through survey questions (never on staff desk)",
+    roles: ["management", "it_manager"] as const,
   },
   {
     key: "can_approve_feedback" as const,
     label: "Approve pending reviews",
-    hint: "Approve or reject guest feedback before it enters the live/approved system (IT manager always can)",
-    roles: ["management"] as const,
+    hint: "Approve or reject guest feedback before it enters the live/approved system",
+    roles: ["management", "it_manager"] as const,
   },
   {
     key: "show_feedback_list" as const,
@@ -95,7 +113,7 @@ const RECEPTION_DEFAULTS: DashboardPermissions = {
   role: "reception",
   show_analytics: false,
   show_category_averages: true,
-  // Carousel is owner + management only — never reception.
+  // Carousel is owner + management / IT only — never reception.
   show_question_carousel: false,
   show_feedback_list: false,
   show_comments: false,
@@ -105,6 +123,21 @@ const RECEPTION_DEFAULTS: DashboardPermissions = {
   show_export: false,
   // Staff desk never approves into the live system.
   can_approve_feedback: false,
+};
+
+/** Matches prior hardcoded IT rights (approve on, export off) until owner edits. */
+const IT_MANAGER_DEFAULTS: DashboardPermissions = {
+  role: "it_manager",
+  show_analytics: true,
+  show_category_averages: true,
+  show_question_carousel: true,
+  show_feedback_list: true,
+  show_comments: true,
+  show_guest_details: true,
+  show_date_filters: true,
+  show_low_score_filter: true,
+  show_export: false,
+  can_approve_feedback: true,
 };
 
 /** Permission fields editable for a dashboard role in the owner UI. */
@@ -118,9 +151,9 @@ export function permissionFieldsForRole(role: DashboardRole) {
 export function defaultPermissionsForRole(
   role: DashboardRole,
 ): DashboardPermissions {
-  return role === "management"
-    ? { ...MANAGEMENT_DEFAULTS }
-    : { ...RECEPTION_DEFAULTS };
+  if (role === "management") return { ...MANAGEMENT_DEFAULTS };
+  if (role === "it_manager") return { ...IT_MANAGER_DEFAULTS };
+  return { ...RECEPTION_DEFAULTS };
 }
 
 function normalizeRow(
@@ -235,11 +268,12 @@ export async function getDashboardPermissions(
 export async function listDashboardPermissions(): Promise<
   DashboardPermissions[]
 > {
-  const [management, reception] = await Promise.all([
+  const [management, reception, itManager] = await Promise.all([
     getDashboardPermissions("management"),
     getDashboardPermissions("reception"),
+    getDashboardPermissions("it_manager"),
   ]);
-  return [management, reception];
+  return [management, reception, itManager];
 }
 
 export async function upsertDashboardPermissions(
@@ -312,28 +346,16 @@ export async function resolveEffectivePermissions(
   userId?: string,
 ): Promise<DashboardPermissions | "owner-full"> {
   if (role === "owner") return "owner-full";
-  if (role === "it_manager") {
-    return {
-      role: "management",
-      show_analytics: true,
-      show_category_averages: true,
-      show_question_carousel: true,
-      show_feedback_list: true,
-      show_comments: true,
-      show_guest_details: true,
-      show_date_filters: true,
-      show_low_score_filter: true,
-      show_export: false,
-      can_approve_feedback: true,
-    };
-  }
   if (role === "website_api") {
     return defaultPermissionsForRole("reception");
   }
-  if (userId && (role === "management" || role === "reception")) {
-    return getUserDashboardPermissions(userId, role);
+  if (isEditableDashboardRole(role)) {
+    if (userId) {
+      return getUserDashboardPermissions(userId, role);
+    }
+    return getDashboardPermissions(role);
   }
-  return getDashboardPermissions(role);
+  return defaultPermissionsForRole("reception");
 }
 
 const USER_PERM_SELECT =
@@ -346,9 +368,9 @@ export type StaffUserPermissionRow = {
   role: StaffUserRole;
   active: boolean;
   created_at: string;
-  /** Editable only for management / reception. */
+  /** Editable for management / reception / IT manager. */
   editable: boolean;
-  /** Fixed rights note for owner / IT / website_api. */
+  /** Fixed rights note for owner / website_api. */
   lockedNote?: string;
   permissions: DashboardPermissions;
 };
@@ -356,9 +378,6 @@ export type StaffUserPermissionRow = {
 function lockedNoteForRole(role: StaffUserRole): string | undefined {
   if (role === "owner") {
     return "Owner always has full dashboard access — not editable per user.";
-  }
-  if (role === "it_manager") {
-    return "IT manager has fixed rights (including approve; no export) — not editable per user.";
   }
   if (role === "website_api") {
     return "Website API has no dashboard — rights are not assigned here.";
@@ -482,12 +501,12 @@ export async function upsertUserDashboardPermissions(
   return normalizeRow(role, data as Partial<DashboardPermissions>);
 }
 
-/** Seed per-user rights from role defaults when a management/reception user is created. */
+/** Seed per-user rights from role defaults when an editable dashboard user is created. */
 export async function seedUserDashboardPermissions(
   staffUserId: string,
   role: StaffUserRole,
 ): Promise<void> {
-  if (role !== "management" && role !== "reception") return;
+  if (!isEditableDashboardRole(role)) return;
   try {
     const defaults = await getDashboardPermissions(role);
     await upsertUserDashboardPermissions(staffUserId, role, defaults);
@@ -523,7 +542,7 @@ export async function listStaffUsersWithPermissions(): Promise<
 
   const rows: StaffUserPermissionRow[] = [];
   for (const user of users) {
-    const editable = user.role === "management" || user.role === "reception";
+    const editable = isEditableDashboardRole(user.role);
     let permissions: DashboardPermissions;
     if (user.role === "owner") {
       permissions = {
@@ -539,27 +558,12 @@ export async function listStaffUsersWithPermissions(): Promise<
         show_export: true,
         can_approve_feedback: true,
       };
-    } else if (user.role === "it_manager") {
-      permissions = {
-        role: "management",
-        show_analytics: true,
-        show_category_averages: true,
-        show_question_carousel: true,
-        show_feedback_list: true,
-        show_comments: true,
-        show_guest_details: true,
-        show_date_filters: true,
-        show_low_score_filter: true,
-        show_export: false,
-        can_approve_feedback: true,
-      };
     } else if (user.role === "website_api") {
       permissions = defaultPermissionsForRole("reception");
+    } else if (editable) {
+      permissions = await getUserDashboardPermissions(user.id, user.role);
     } else {
-      permissions = await getUserDashboardPermissions(
-        user.id,
-        user.role as DashboardRole,
-      );
+      permissions = defaultPermissionsForRole("reception");
     }
     rows.push({
       id: user.id,

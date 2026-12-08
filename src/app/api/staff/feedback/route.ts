@@ -101,20 +101,6 @@ const OWNER_FULL: DashboardPermissions = {
   can_approve_feedback: true,
 };
 
-const IT_MANAGER_PERMS: DashboardPermissions = {
-  role: "management",
-  show_analytics: true,
-  show_category_averages: true,
-  show_question_carousel: true,
-  show_feedback_list: true,
-  show_comments: true,
-  show_guest_details: true,
-  show_date_filters: true,
-  show_low_score_filter: true,
-  show_export: false,
-  can_approve_feedback: true,
-};
-
 function normalizeRows(data: unknown[]): GuestFeedbackRow[] {
   return (data as GuestFeedbackRow[]).map((row) => ({
     ...row,
@@ -137,20 +123,23 @@ async function permissionsForSession(session: {
   if (isOwnerRole(role)) {
     return { ...OWNER_FULL };
   }
-  if (role === "it_manager") {
-    return { ...IT_MANAGER_PERMS };
-  }
-  if (role === "management" || role === "reception") {
+  if (
+    role === "management" ||
+    role === "reception" ||
+    role === "it_manager"
+  ) {
     if (userId) {
       const { getUserDashboardPermissions } = await import(
         "@/lib/dashboard-permissions"
       );
       return getUserDashboardPermissions(
         userId,
-        role as "management" | "reception",
+        role as "management" | "reception" | "it_manager",
       );
     }
-    return getDashboardPermissions(role);
+    return getDashboardPermissions(
+      role as "management" | "reception" | "it_manager",
+    );
   }
   // website_api has no dashboard; treat as empty
   return {
@@ -194,6 +183,8 @@ export async function GET(request: Request) {
         session.role === "it_manager"));
   const lowOnly = canFilterLow && searchParams.get("low") === "1";
   const hideIrrelevant = searchParams.get("hideIrrelevant") === "1";
+  // Pending queue remains available to IT / management / owner regardless of
+  // review-row visibility; other sections still respect owner toggles.
   const pendingOnly =
     canViewPending(session.role) && searchParams.get("pending") === "1";
 
@@ -286,7 +277,6 @@ export async function GET(request: Request) {
     const needsAnalytics =
       !pendingOnly &&
       (isOwnerRole(session.role) ||
-        session.role === "it_manager" ||
         permissions.show_analytics ||
         permissions.show_category_averages ||
         permissions.show_question_carousel);
@@ -297,7 +287,6 @@ export async function GET(request: Request) {
 
     const showList =
       isOwnerRole(session.role) ||
-      session.role === "it_manager" ||
       permissions.show_feedback_list ||
       pendingOnly;
 
@@ -353,8 +342,8 @@ export async function GET(request: Request) {
 }
 
 /**
- * Approve / reject — owner + IT manager always; management when granted.
- * Mark irrelevant — owner + IT manager only.
+ * Approve / reject — owner always; management / IT manager when granted.
+ * Mark irrelevant — owner + IT manager only (not a dashboard visibility toggle).
  */
 export async function PATCH(request: Request) {
   const session = await getStaffSessionFromRequest(request);
@@ -413,7 +402,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Only the IT manager, owner, or management with the approve-reviews right can approve feedback into the live system.",
+            "Only the owner, or management / IT manager with the approve-reviews right, can approve feedback into the live system.",
         },
         { status: 403, headers: noStoreHeaders() },
       );

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import {
   DASHBOARD_PERMISSION_FIELDS,
+  isEditableDashboardRole,
   listDashboardPermissions,
   listStaffUsersWithPermissions,
   upsertUserDashboardPermissions,
   type DashboardPermissionKey,
-  type DashboardRole,
 } from "@/lib/dashboard-permissions";
 import { getStaffSessionFromRequest } from "@/lib/staff-auth";
 import { getSupabaseAdminClient } from "@/lib/supabase-admin";
@@ -135,26 +135,21 @@ export async function PUT(request: Request) {
       );
     }
     const role = user.role as StaffUserRole;
-    if (role !== "management" && role !== "reception") {
+    if (!isEditableDashboardRole(role)) {
       return NextResponse.json(
         {
           error:
-            "Dashboard visibility is only editable for Management and Staff desk users",
+            "Dashboard visibility is only editable for Management, Staff desk, and IT manager users",
         },
         { status: 400, headers: noStoreHeaders() },
       );
     }
-    const dashboardRole = role as DashboardRole;
     // Reception never gets the question carousel or approve right — ignore/force off.
-    if (dashboardRole === "reception") {
+    if (role === "reception") {
       patch.show_question_carousel = false;
       patch.can_approve_feedback = false;
     }
-    const saved = await upsertUserDashboardPermissions(
-      staffUserId,
-      dashboardRole,
-      patch,
-    );
+    const saved = await upsertUserDashboardPermissions(staffUserId, role, patch);
     return NextResponse.json(
       { ok: true, permissions: saved, staffUserId },
       { headers: noStoreHeaders() },

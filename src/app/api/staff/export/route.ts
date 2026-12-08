@@ -55,19 +55,23 @@ async function canExport(session: {
 }): Promise<boolean> {
   // Owner always entitled — never Unauthorized on export.
   if (isOwnerRole(session.role)) return true;
-  if (session.role === "management" || session.role === "reception") {
+  if (
+    session.role === "management" ||
+    session.role === "reception" ||
+    session.role === "it_manager"
+  ) {
     if (session.userId) {
       const { getUserDashboardPermissions } = await import(
         "@/lib/dashboard-permissions"
       );
       const perms = await getUserDashboardPermissions(
         session.userId,
-        session.role as "management" | "reception",
+        session.role as "management" | "reception" | "it_manager",
       );
       return perms.show_export;
     }
     const perms = await getDashboardPermissions(
-      session.role as "management" | "reception",
+      session.role as "management" | "reception" | "it_manager",
     );
     return perms.show_export;
   }
