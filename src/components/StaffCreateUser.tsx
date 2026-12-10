@@ -1,6 +1,13 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  FormEvent,
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { notifyStaffUsersChanged } from "@/lib/staff-users-events";
 import {
   STAFF_USERNAME_HTML_PATTERN,
@@ -36,6 +43,8 @@ export function StaffCreateUser() {
   const [editActive, setEditActive] = useState(true);
   const [editPassword, setEditPassword] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const editPanelRef = useRef<HTMLDivElement | null>(null);
+  const editNameRef = useRef<HTMLInputElement | null>(null);
 
   const loadUsers = useCallback(async () => {
     setListLoading(true);
@@ -64,6 +73,19 @@ export function StaffCreateUser() {
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    if (!editingId) return;
+    const panel = editPanelRef.current;
+    if (panel) {
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    // Focus after paint so the panel is in the DOM.
+    const id = window.setTimeout(() => {
+      editNameRef.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [editingId]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -130,13 +152,23 @@ export function StaffCreateUser() {
 
   async function saveEdit() {
     if (!editingId) return;
+    const trimmedName = editName.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      setError("Name must be 2–120 characters");
+      editNameRef.current?.focus();
+      return;
+    }
+    if (editPassword.trim().length > 0 && editPassword.trim().length < 8) {
+      setError("New password must be at least 8 characters (or leave blank)");
+      return;
+    }
     setSavingEdit(true);
     setError(null);
     setMessage(null);
     try {
       const body: Record<string, unknown> = {
         id: editingId,
-        displayName: editName,
+        displayName: trimmedName,
         role: editRole,
         active: editActive,
       };
@@ -144,7 +176,7 @@ export function StaffCreateUser() {
         body.password = editPassword;
       }
       const res = await fetch("/api/staff/users", {
-        method: "PUT",
+        method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -187,6 +219,93 @@ export function StaffCreateUser() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete user");
     }
+  }
+
+  function renderEditPanel(user: StaffUserRow) {
+    return (
+      <div
+        ref={editPanelRef}
+        className="space-y-3 rounded-lg border border-abai-gold/40 bg-abai-gold/[0.08] p-4"
+        role="region"
+        aria-label={`Edit ${user.display_name?.trim() || user.username}`}
+      >
+        <h3 className="font-medium text-abai-navy">
+          Edit user — {user.display_name?.trim() || user.username}
+        </h3>
+        {error ? (
+          <p className="text-sm text-red-800" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="space-y-1 text-sm">
+            <span className="font-medium text-abai-navy">Name</span>
+            <input
+              ref={editNameRef}
+              type="text"
+              minLength={2}
+              maxLength={120}
+              required
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="block min-h-10 rounded-lg border border-abai-navy/15 bg-white px-3"
+            />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="font-medium text-abai-navy">Role</span>
+            <select
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value as StaffUserRole)}
+              className="block min-h-10 rounded-lg border border-abai-navy/15 bg-white px-3"
+            >
+              {STAFF_USER_ROLES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-abai-navy">
+            <input
+              type="checkbox"
+              checked={editActive}
+              onChange={(e) => setEditActive(e.target.checked)}
+              className="size-4 accent-abai-gold"
+            />
+            Active
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="font-medium text-abai-navy">
+              New password (optional)
+            </span>
+            <input
+              type="password"
+              minLength={8}
+              value={editPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+              className="block min-h-10 rounded-lg border border-abai-navy/15 bg-white px-3"
+              autoComplete="new-password"
+              placeholder="Leave blank to keep"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={savingEdit}
+            onClick={() => void saveEdit()}
+            className="min-h-10 rounded-lg bg-abai-navy px-4 text-sm font-medium text-white disabled:opacity-70"
+          >
+            {savingEdit ? "Saving…" : "Save changes"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingId(null)}
+            className="min-h-10 rounded-lg border border-abai-navy/20 bg-white px-4 text-sm font-medium text-abai-navy"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -311,114 +430,57 @@ export function StaffCreateUser() {
               </tr>
             ) : (
               users.map((u) => (
-                <tr key={u.id} className="border-t border-abai-navy/10">
-                  <td className="px-3 py-2 font-medium text-abai-ink">
-                    {u.display_name?.trim() || "—"}
-                  </td>
-                  <td className="px-3 py-2 text-abai-ink">{u.username}</td>
-                  <td className="px-3 py-2 capitalize">
-                    {STAFF_USER_ROLES.find((r) => r.value === u.role)?.label ??
-                      u.role}
-                  </td>
-                  <td className="px-3 py-2">{u.active ? "Yes" : "No"}</td>
-                  <td className="px-3 py-2 text-abai-muted">
-                    {new Date(u.created_at).toLocaleString("en-KE")}
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(u)}
-                        className="text-xs font-medium text-abai-navy underline-offset-2 hover:underline"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteUser(u)}
-                        className="text-xs font-medium text-red-800 underline-offset-2 hover:underline"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                <Fragment key={u.id}>
+                  <tr
+                    className={`border-t border-abai-navy/10 ${
+                      editingId === u.id ? "bg-abai-gold/[0.06]" : ""
+                    }`}
+                  >
+                    <td className="px-3 py-2 font-medium text-abai-ink">
+                      {u.display_name?.trim() || "—"}
+                    </td>
+                    <td className="px-3 py-2 text-abai-ink">{u.username}</td>
+                    <td className="px-3 py-2 capitalize">
+                      {STAFF_USER_ROLES.find((r) => r.value === u.role)?.label ??
+                        u.role}
+                    </td>
+                    <td className="px-3 py-2">{u.active ? "Yes" : "No"}</td>
+                    <td className="px-3 py-2 text-abai-muted">
+                      {new Date(u.created_at).toLocaleString("en-KE")}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(u)}
+                          aria-expanded={editingId === u.id}
+                          className="min-h-10 rounded-lg border border-abai-navy/20 bg-white px-3 text-xs font-semibold text-abai-navy hover:bg-abai-navy/5"
+                        >
+                          {editingId === u.id ? "Editing…" : "Edit"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteUser(u)}
+                          className="min-h-10 rounded-lg border border-red-800/20 bg-white px-3 text-xs font-semibold text-red-800 hover:bg-red-50"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {editingId === u.id ? (
+                    <tr className="border-t border-abai-gold/30">
+                      <td colSpan={6} className="px-3 py-3">
+                        {renderEditPanel(u)}
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))
             )}
           </tbody>
         </table>
       </div>
-
-      {editingId ? (
-        <div className="space-y-3 rounded-lg border border-abai-navy/15 bg-abai-navy/[0.02] p-4">
-          <h3 className="font-medium text-abai-navy">Edit user</h3>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-abai-navy">Name</span>
-              <input
-                type="text"
-                minLength={2}
-                maxLength={120}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="block min-h-10 rounded-lg border border-abai-navy/15 px-3"
-              />
-            </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-abai-navy">Role</span>
-              <select
-                value={editRole}
-                onChange={(e) => setEditRole(e.target.value as StaffUserRole)}
-                className="block min-h-10 rounded-lg border border-abai-navy/15 px-3"
-              >
-                {STAFF_USER_ROLES.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-abai-navy">
-              <input
-                type="checkbox"
-                checked={editActive}
-                onChange={(e) => setEditActive(e.target.checked)}
-                className="size-4 accent-abai-gold"
-              />
-              Active
-            </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-abai-navy">
-                New password (optional)
-              </span>
-              <input
-                type="password"
-                minLength={8}
-                value={editPassword}
-                onChange={(e) => setEditPassword(e.target.value)}
-                className="block min-h-10 rounded-lg border border-abai-navy/15 px-3"
-                autoComplete="new-password"
-                placeholder="Leave blank to keep"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={savingEdit}
-              onClick={() => void saveEdit()}
-              className="min-h-10 rounded-lg bg-abai-navy px-4 text-sm font-medium text-white disabled:opacity-70"
-            >
-              {savingEdit ? "Saving…" : "Save changes"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditingId(null)}
-              className="min-h-10 rounded-lg border border-abai-navy/20 px-4 text-sm font-medium text-abai-navy"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }

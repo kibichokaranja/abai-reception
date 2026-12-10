@@ -205,7 +205,7 @@ export async function POST(request: Request) {
 }
 
 /** Owner edit staff user (display name, role, active, optional password). */
-export async function PUT(request: Request) {
+async function updateStaffUser(request: Request) {
   const session = await requireOwner(request);
   if (!session) {
     return NextResponse.json(
@@ -305,8 +305,8 @@ export async function PUT(request: Request) {
       );
     }
 
-    // When role becomes management/reception, ensure a per-user visibility row exists.
-    if (data?.id && (data.role === "management" || data.role === "reception")) {
+    // Seed visibility for management / reception / IT manager after role changes.
+    if (data?.id) {
       const { seedUserDashboardPermissions } = await import(
         "@/lib/dashboard-permissions"
       );
@@ -328,6 +328,15 @@ export async function PUT(request: Request) {
       { status: 500, headers: noStoreHeaders() },
     );
   }
+}
+
+export async function PUT(request: Request) {
+  return updateStaffUser(request);
+}
+
+/** Same as PUT — preferred by the Edit user UI (broader proxy support). */
+export async function PATCH(request: Request) {
+  return updateStaffUser(request);
 }
 
 /** Owner delete staff user. */
