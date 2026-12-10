@@ -23,7 +23,7 @@ export default async function ItManagerPage() {
     <div className="min-h-dvh pb-20">
       <BrandHeader compact greeting={greeting} />
       <StaffFeedbackList
-        title="IT manager"
+        title="IT manager — public review gate"
         canExport={false}
         canManageUsers={false}
         canModerate
