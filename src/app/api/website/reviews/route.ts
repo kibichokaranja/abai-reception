@@ -35,9 +35,10 @@ export async function OPTIONS() {
 }
 
 /**
- * Hotel website API: 10 most recent positive approved reviews from the last
- * 3 months (eligible reviews expire after 1 year), plus all-time
- * `totalSubmitted` (every guest_feedback row, not limited to positive/approved).
+ * Hotel website API feed only — not a staff desk. Returns the 10 most recent
+ * positive IT/owner-approved reviews from the last 3 months (eligible reviews
+ * expire after 1 year), plus all-time `totalSubmitted` (every guest_feedback
+ * row, not limited to positive/approved). Pending and denied never appear.
  *
  * Auth: `Authorization: Bearer <WEBSITE_API_KEY>` or `X-Api-Key: <WEBSITE_API_KEY>`.
  * Create a `website_api` staff user in the owner UI for documentation; the key

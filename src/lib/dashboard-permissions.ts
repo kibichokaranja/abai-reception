@@ -57,7 +57,7 @@ export const DASHBOARD_PERMISSION_FIELDS = [
   {
     key: "can_approve_feedback" as const,
     label: "Approve pending reviews",
-    hint: "Approve or reject guest feedback before it enters the live/approved system",
+    hint: "Approve or Deny guest feedback for live dashboards and the public /reviews page",
     roles: ["management", "it_manager"] as const,
   },
   {

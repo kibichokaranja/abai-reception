@@ -183,10 +183,12 @@ export async function GET(request: Request) {
         session.role === "it_manager"));
   const lowOnly = canFilterLow && searchParams.get("low") === "1";
   const hideIrrelevant = searchParams.get("hideIrrelevant") === "1";
-  // Pending queue remains available to IT / management / owner regardless of
-  // review-row visibility; other sections still respect owner toggles.
-  const pendingOnly =
-    canViewPending(session.role) && searchParams.get("pending") === "1";
+  // Pending / denied queues remain available to IT / management / owner
+  // regardless of review-row visibility; other sections still respect owner toggles.
+  const canQueue = canViewPending(session.role);
+  const pendingOnly = canQueue && searchParams.get("pending") === "1";
+  const deniedOnly =
+    canQueue && !pendingOnly && searchParams.get("denied") === "1";
 
   try {
     const supabase = getSupabaseAdminClient();
@@ -198,11 +200,13 @@ export async function GET(request: Request) {
 
     if (pendingOnly) {
       query = query.eq("approval_status", "pending");
+    } else if (deniedOnly) {
+      query = query.eq("approval_status", "rejected");
     } else {
       query = query.eq("approval_status", "approved");
     }
 
-    if (hideIrrelevant && !pendingOnly) {
+    if (hideIrrelevant && !pendingOnly && !deniedOnly) {
       query = query.eq("is_irrelevant", false);
     }
 
@@ -274,8 +278,10 @@ export async function GET(request: Request) {
       feedback = feedback.filter((row) => rowHasLowScore(row, 2.5));
     }
 
+    const queueMode = pendingOnly || deniedOnly;
+
     const needsAnalytics =
-      !pendingOnly &&
+      !queueMode &&
       (isOwnerRole(session.role) ||
         permissions.show_analytics ||
         permissions.show_category_averages ||
@@ -288,7 +294,7 @@ export async function GET(request: Request) {
     const showList =
       isOwnerRole(session.role) ||
       permissions.show_feedback_list ||
-      pendingOnly;
+      queueMode;
 
     const mayApprove = canApproveFeedback(session.role, {
       canApproveFeedback: permissions.can_approve_feedback,
@@ -310,6 +316,7 @@ export async function GET(request: Request) {
             : undefined,
         role: session.role,
         pendingMode: pendingOnly,
+        deniedMode: deniedOnly,
         canApprove: mayApprove,
         canMarkIrrelevant: canMarkIrrelevant(session.role),
         canViewPending: canViewPending(session.role),
@@ -342,7 +349,8 @@ export async function GET(request: Request) {
 }
 
 /**
- * Approve / reject — owner always; management / IT manager when granted.
+ * Approve / deny (reject) — owner always; management / IT manager when granted.
+ * Reversible: approve → deny pulls off /reviews; deny → approve restores eligibility.
  * Mark irrelevant — owner + IT manager only (not a dashboard visibility toggle).
  */
 export async function PATCH(request: Request) {
@@ -402,7 +410,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Only the owner, or management / IT manager with the approve-reviews right, can approve feedback into the live system.",
+            "Only the owner, or management / IT manager with the approve-reviews right, can approve or deny reviews for the live system and public guest reviews page.",
         },
         { status: 403, headers: noStoreHeaders() },
       );

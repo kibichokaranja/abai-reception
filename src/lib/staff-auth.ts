@@ -475,7 +475,7 @@ export function isOwnerRole(role: string | null | undefined): boolean {
 }
 
 /**
- * Approve into live system: owner always.
+ * Approve / deny into live system and public /reviews: owner always.
  * Management and IT manager when owner grants can_approve_feedback
  * (IT defaults to granted until the owner unchecks it).
  */
@@ -486,7 +486,7 @@ export function canApproveFeedback(
   if (role === "owner") return true;
   if (
     (role === "management" || role === "it_manager") &&
-    options?.canApproveFeedback
+    Boolean(options?.canApproveFeedback)
   ) {
     return true;
   }

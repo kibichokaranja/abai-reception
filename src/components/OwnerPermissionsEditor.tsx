@@ -234,9 +234,10 @@ export function OwnerPermissionsEditor() {
                     </p>
                   ) : (
                     <p className="text-xs text-abai-muted">
-                      “Approve pending reviews” lets this user approve or
-                      reject into the live system when checked. Owner always
-                      can. Mark irrelevant stays IT manager + owner only.
+                      “Approve pending reviews” lets this user Approve or Deny
+                      for live dashboards and the public guest reviews page.
+                      Owner always can. Mark irrelevant stays IT manager +
+                      owner only.
                     </p>
                   )}
                 </>

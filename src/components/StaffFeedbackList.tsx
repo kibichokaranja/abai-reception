@@ -8,6 +8,7 @@ import { QuestionCarousel } from "@/components/QuestionCarousel";
 import { StaffAnalyticsSummary } from "@/components/StaffAnalyticsSummary";
 import { StaffCreateUser } from "@/components/StaffCreateUser";
 import type { DashboardPermissions } from "@/lib/dashboard-permissions";
+import { isPublicReviewCandidate } from "@/lib/public-review-rules";
 import {
   isSurveyV2Row,
   overallForRow,
@@ -20,6 +21,8 @@ import {
   type GuestFeedbackRow,
 } from "@/lib/types";
 import { formatVisitDate } from "@/lib/visit-date";
+
+type ReviewGateMode = "approved" | "pending" | "denied";
 
 function firstVisitLabel(value: boolean | null): string {
   if (value === true) return "Yes";
@@ -205,6 +208,7 @@ function FeedbackRow({
   const visit = visitColumnLabel(row);
   const showRoomNearDate = hasAccommodation(row) && Boolean(row.room_number?.trim());
   const showActions = canApprove || canMarkIrrelevant;
+  const publicCandidate = isPublicReviewCandidate(row);
   const colSpan =
     6 +
     (showGuestDetails ? 3 : 0) +
@@ -226,6 +230,14 @@ function FeedbackRow({
           {showRoomNearDate ? (
             <span className="mt-1 block text-xs font-medium text-abai-navy">
               Room {row.room_number!.trim()}
+            </span>
+          ) : null}
+          {publicCandidate ? (
+            <span
+              className="mt-1 inline-block rounded bg-abai-gold/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-abai-navy"
+              title="Positive with a comment — eligible for /reviews once approved"
+            >
+              Public candidate
             </span>
           ) : null}
           {row.is_irrelevant ? (
@@ -298,6 +310,11 @@ function FeedbackRow({
                       type="button"
                       className="text-left text-xs font-medium text-emerald-800 underline-offset-2 hover:underline"
                       onClick={() => onAction(row.id, "approve")}
+                      title={
+                        publicCandidate
+                          ? "Approve for live dashboards and the public guest reviews page"
+                          : "Approve for live dashboards (not a public-page candidate)"
+                      }
                     >
                       Approve
                     </button>
@@ -305,8 +322,9 @@ function FeedbackRow({
                       type="button"
                       className="text-left text-xs font-medium text-red-800 underline-offset-2 hover:underline"
                       onClick={() => onAction(row.id, "reject")}
+                      title="Deny — never shows on /reviews until re-approved"
                     >
-                      Reject
+                      Deny
                     </button>
                   </>
                 ) : (
@@ -314,26 +332,56 @@ function FeedbackRow({
                     Awaiting approval
                   </span>
                 )
-              ) : canMarkIrrelevant ? (
-                row.is_irrelevant ? (
-                  <button
-                    type="button"
-                    className="text-left text-xs font-medium text-abai-navy underline-offset-2 hover:underline"
-                    onClick={() => onAction(row.id, "clear_irrelevant")}
-                  >
-                    Include in analytics
-                  </button>
+              ) : row.approval_status === "rejected" ? (
+                canApprove ? (
+                  <>
+                    <button
+                      type="button"
+                      className="text-left text-xs font-medium text-emerald-800 underline-offset-2 hover:underline"
+                      onClick={() => onAction(row.id, "approve")}
+                      title="Reverse deny — eligible for public reviews if positive with comment"
+                    >
+                      Approve
+                    </button>
+                    <span className="text-xs text-abai-muted">Denied</span>
+                  </>
                 ) : (
-                  <button
-                    type="button"
-                    className="text-left text-xs font-medium text-abai-muted underline-offset-2 hover:underline"
-                    onClick={() => onAction(row.id, "mark_irrelevant")}
-                    title="Mark as low-signal / irrelevant so analytics can exclude it"
-                  >
-                    Mark irrelevant
-                  </button>
+                  <span className="text-xs text-abai-muted">Denied</span>
                 )
-              ) : null}
+              ) : (
+                <>
+                  {canApprove ? (
+                    <button
+                      type="button"
+                      className="text-left text-xs font-medium text-red-800 underline-offset-2 hover:underline"
+                      onClick={() => onAction(row.id, "reject")}
+                      title="Deny / remove from public guest reviews page"
+                    >
+                      Deny
+                    </button>
+                  ) : null}
+                  {canMarkIrrelevant ? (
+                    row.is_irrelevant ? (
+                      <button
+                        type="button"
+                        className="text-left text-xs font-medium text-abai-navy underline-offset-2 hover:underline"
+                        onClick={() => onAction(row.id, "clear_irrelevant")}
+                      >
+                        Include in analytics
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-left text-xs font-medium text-abai-muted underline-offset-2 hover:underline"
+                        onClick={() => onAction(row.id, "mark_irrelevant")}
+                        title="Mark as low-signal / irrelevant so analytics can exclude it"
+                      >
+                        Mark irrelevant
+                      </button>
+                    )
+                  ) : null}
+                </>
+              )}
             </div>
           </td>
         ) : null}
@@ -378,7 +426,7 @@ type Props = {
   canModerate?: boolean;
   /** Open on the pending-approval queue (IT dashboard). */
   defaultPendingMode?: boolean;
-  /** Highlight the pre-live review gate section. */
+  /** Highlight the pre-live / public reviews gate section. */
   reviewGateEmphasis?: boolean;
 };
 
@@ -407,7 +455,12 @@ export function StaffFeedbackList({
   const [toDate, setToDate] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [hideIrrelevant, setHideIrrelevant] = useState(true);
-  const [pendingMode, setPendingMode] = useState(defaultPendingMode);
+  const [gateMode, setGateMode] = useState<ReviewGateMode>(
+    defaultPendingMode ? "pending" : "approved",
+  );
+  const pendingMode = gateMode === "pending";
+  const deniedMode = gateMode === "denied";
+  const queueMode = pendingMode || deniedMode;
   const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
   const [tableExpanded, setTableExpanded] = useState(true);
   const [openDetailIds, setOpenDetailIds] = useState<Set<string>>(
@@ -428,8 +481,9 @@ export function StaffFeedbackList({
       if (fromDate) params.set("from", fromDate);
       if (toDate) params.set("to", toDate);
       if (lowOnly) params.set("low", "1");
-      if (hideIrrelevant && !pendingMode) params.set("hideIrrelevant", "1");
+      if (hideIrrelevant && !queueMode) params.set("hideIrrelevant", "1");
       if (pendingMode) params.set("pending", "1");
+      if (deniedMode) params.set("denied", "1");
       const res = await fetch(`/api/staff/feedback?${params.toString()}`, {
         credentials: "include",
         cache: "no-store",
@@ -491,16 +545,26 @@ export function StaffFeedbackList({
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate, lowOnly, hideIrrelevant, pendingMode]);
+  }, [fromDate, toDate, lowOnly, hideIrrelevant, pendingMode, deniedMode, queueMode]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const publicCandidateCount = useMemo(
+    () => rows.filter((row) => isPublicReviewCandidate(row)).length,
+    [rows],
+  );
+
   const countLabel = useMemo(() => {
     if (loading) return "Loading…";
     if (pendingMode) {
-      return `${rows.length} pending`;
+      return `${rows.length} pending · ${publicCandidateCount} public candidate${
+        publicCandidateCount === 1 ? "" : "s"
+      }`;
+    }
+    if (deniedMode) {
+      return `${rows.length} denied`;
     }
     if (!effectivePermissions.show_feedback_list && analytics) {
       return `${analytics.total} response${analytics.total === 1 ? "" : "s"}`;
@@ -512,6 +576,8 @@ export function StaffFeedbackList({
     effectivePermissions.show_feedback_list,
     analytics,
     pendingMode,
+    deniedMode,
+    publicCandidateCount,
   ]);
 
   const allowExport =
@@ -641,9 +707,9 @@ export function StaffFeedbackList({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setPendingMode(false)}
+            onClick={() => setGateMode("approved")}
             className={`min-h-10 rounded-lg px-4 text-sm font-medium ${
-              !pendingMode
+              gateMode === "approved"
                 ? "bg-abai-navy text-white"
                 : "border border-abai-navy/20 text-abai-navy hover:bg-white"
             }`}
@@ -652,16 +718,37 @@ export function StaffFeedbackList({
           </button>
           <button
             type="button"
-            onClick={() => setPendingMode(true)}
+            onClick={() => setGateMode("pending")}
             className={`min-h-10 rounded-lg px-4 text-sm font-medium ${
-              pendingMode
+              gateMode === "pending"
                 ? "bg-abai-navy text-white"
                 : "border border-abai-navy/20 text-abai-navy hover:bg-white"
             }`}
           >
             Pending approval
           </button>
+          <button
+            type="button"
+            onClick={() => setGateMode("denied")}
+            className={`min-h-10 rounded-lg px-4 text-sm font-medium ${
+              gateMode === "denied"
+                ? "bg-abai-navy text-white"
+                : "border border-abai-navy/20 text-abai-navy hover:bg-white"
+            }`}
+          >
+            Denied
+          </button>
         </div>
+      ) : null}
+
+      {reviewGateEmphasis ? (
+        <p className="rounded-xl border border-abai-gold/40 bg-abai-gold/[0.08] px-4 py-3 text-sm text-abai-navy">
+          Public guest reviews (<code className="text-xs">/reviews</code> and
+          the website reviews API) only show items you <strong>Approve</strong>{" "}
+          that are positive with a comment. <strong>Deny</strong> (or leave
+          pending) keeps them off the public page; you can reverse either
+          decision.
+        </p>
       ) : null}
 
       {(effectivePermissions.show_date_filters ||
@@ -671,7 +758,7 @@ export function StaffFeedbackList({
         canMarkIrrelevant) && (
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-abai-navy/10 bg-white p-4">
           {(effectivePermissions.show_date_filters || role === "owner") &&
-          !pendingMode ? (
+          !queueMode ? (
             <>
               <label className="space-y-1 text-sm">
                 <span className="font-medium text-abai-navy">From</span>
@@ -694,7 +781,7 @@ export function StaffFeedbackList({
             </>
           ) : null}
           {(effectivePermissions.show_low_score_filter || role === "owner") &&
-          !pendingMode ? (
+          !queueMode ? (
             <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-abai-navy">
               <input
                 type="checkbox"
@@ -705,7 +792,7 @@ export function StaffFeedbackList({
               Low scores only (≤2.5)
             </label>
           ) : null}
-          {canMarkIrrelevant && !pendingMode ? (
+          {canMarkIrrelevant && !queueMode ? (
             <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-abai-navy">
               <input
                 type="checkbox"
@@ -723,7 +810,7 @@ export function StaffFeedbackList({
           >
             Refresh
           </button>
-          {allowExport && !pendingMode ? (
+          {allowExport && !queueMode ? (
             <>
               <button
                 type="button"
@@ -743,14 +830,16 @@ export function StaffFeedbackList({
               </button>
             </>
           ) : null}
-          {canMarkIrrelevant && !pendingMode ? (
+          {canMarkIrrelevant && !queueMode ? (
             <p className="basis-full text-xs text-abai-muted">
               Mark a review <strong>irrelevant</strong> when it is blank,
               off-topic, or low-signal (IT manager or owner only). With “Hide
               irrelevant from analytics” on, those rows stay in the table
               (dimmed) but are excluded from averages, carousel, and exports.
-              Live system reviews require owner approval, or management / IT
-              manager with the approve-reviews right.
+              Public <code className="text-[11px]">/reviews</code> and the
+              website API require Approve (IT manager / owner, or management
+              with the approve-reviews right). Deny removes them from the
+              public page.
             </p>
           ) : null}
         </div>
@@ -762,7 +851,7 @@ export function StaffFeedbackList({
         </p>
       ) : null}
 
-      {!error && !pendingMode && effectivePermissions.show_analytics ? (
+      {!error && !queueMode && effectivePermissions.show_analytics ? (
         <StaffAnalyticsSummary
           analytics={analytics}
           loading={loading}
@@ -771,14 +860,14 @@ export function StaffFeedbackList({
       ) : null}
 
       {!error &&
-      !pendingMode &&
+      !queueMode &&
       effectivePermissions.show_category_averages &&
       !effectivePermissions.show_analytics ? (
         <CategoryAveragesPanel analytics={analytics} loading={loading} />
       ) : null}
 
       {!error &&
-      !pendingMode &&
+      !queueMode &&
       effectivePermissions.show_question_carousel ? (
         <QuestionCarousel
           rows={statsRows.length > 0 ? statsRows : rows}
@@ -791,14 +880,18 @@ export function StaffFeedbackList({
       {canEditPermissions ? <OwnerPermissionsEditor /> : null}
 
       {(effectivePermissions.show_feedback_list ||
-        pendingMode ||
+        queueMode ||
         role === "owner") && (
         <section
           aria-label={
-            pendingMode ? "Pending review gate" : "Feedback table"
+            pendingMode
+              ? "Pending review gate"
+              : deniedMode
+                ? "Denied reviews"
+                : "Feedback table"
           }
           className={`space-y-3 rounded-xl border p-4 ${
-            reviewGateEmphasis && pendingMode
+            reviewGateEmphasis && queueMode
               ? "border-abai-gold/50 bg-abai-gold/[0.06]"
               : "border-abai-navy/10 bg-white"
           }`}
@@ -807,15 +900,21 @@ export function StaffFeedbackList({
             <div>
               <h2 className="font-display text-xl font-semibold text-abai-navy">
                 {pendingMode
-                  ? "Review gate — pending before live system"
-                  : "Feedback table"}
+                  ? "Review gate — pending before public / live"
+                  : deniedMode
+                    ? "Denied — not on public reviews"
+                    : "Feedback table"}
               </h2>
               <p className="mt-0.5 text-sm text-abai-muted">
                 {pendingMode
                   ? canApprove
-                    ? "Approve or reject submissions before they appear on approved dashboards and public reviews."
+                    ? "Approve or Deny before items appear on approved dashboards and the public guest reviews page. Public candidates are positive with a comment."
                     : "Pending queue (view only). Approval requires the approve-reviews grant (or owner)."
-                  : countLabel}
+                  : deniedMode
+                    ? canApprove
+                      ? "Denied items never appear on /reviews. Approve again to reverse."
+                      : "Denied queue (view only)."
+                    : countLabel}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -884,7 +983,9 @@ export function StaffFeedbackList({
                       >
                         {pendingMode
                           ? "No pending submissions."
-                          : "No feedback matches these filters."}
+                          : deniedMode
+                            ? "No denied reviews."
+                            : "No feedback matches these filters."}
                       </td>
                     </tr>
                   ) : null}
