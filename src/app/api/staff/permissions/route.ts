@@ -149,7 +149,11 @@ export async function PUT(request: Request) {
       patch.show_question_carousel = false;
       patch.can_approve_feedback = false;
     }
-    const saved = await upsertUserDashboardPermissions(staffUserId, role, patch);
+    // Persist per-user row and mirror into role-slot so staff sessions without
+    // userId (env bootstrap / legacy cookie) still see the save after refresh.
+    const saved = await upsertUserDashboardPermissions(staffUserId, role, patch, {
+      syncRoleSlot: true,
+    });
     return NextResponse.json(
       { ok: true, permissions: saved, staffUserId },
       { headers: noStoreHeaders() },

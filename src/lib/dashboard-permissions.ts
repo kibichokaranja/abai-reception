@@ -340,6 +340,36 @@ export async function upsertDashboardPermissions(
   return normalizeRow(role, data as Partial<DashboardPermissions>);
 }
 
+export type PermissionsResolveSource = "user" | "role-slot" | "role-sole-user";
+
+/**
+ * When a session has no userId (env bootstrap / legacy cookie), prefer the sole
+ * active DB user's per-user row for that role so owner saves still apply.
+ */
+async function soleActiveUserIdForRole(
+  role: DashboardRole,
+): Promise<string | null> {
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from("staff_users")
+      .select("id")
+      .eq("role", role)
+      .eq("active", true)
+      .order("created_at", { ascending: true })
+      .limit(2);
+    if (error) {
+      console.error("soleActiveUserIdForRole select failed", error);
+      return null;
+    }
+    if (!data || data.length !== 1) return null;
+    return typeof data[0]?.id === "string" ? data[0].id : null;
+  } catch (err) {
+    console.error("soleActiveUserIdForRole unavailable", err);
+    return null;
+  }
+}
+
 /** Owner always has full access; other roles use persisted flags. */
 export async function resolveEffectivePermissions(
   role: StaffUserRole,
@@ -350,12 +380,44 @@ export async function resolveEffectivePermissions(
     return defaultPermissionsForRole("reception");
   }
   if (isEditableDashboardRole(role)) {
-    if (userId) {
-      return getUserDashboardPermissions(userId, role);
-    }
-    return getDashboardPermissions(role);
+    const resolved = await resolveDashboardPermissionsForSession(role, userId);
+    return resolved.permissions;
   }
   return defaultPermissionsForRole("reception");
+}
+
+/**
+ * Resolve visibility for a staff dashboard session.
+ * Prefer per-user row when userId is known; otherwise sole active user for the
+ * role; otherwise role-slot defaults (kept in sync on owner save).
+ */
+export async function resolveDashboardPermissionsForSession(
+  role: DashboardRole,
+  userId?: string,
+): Promise<{
+  permissions: DashboardPermissions;
+  source: PermissionsResolveSource;
+  staffUserId?: string;
+}> {
+  if (userId) {
+    return {
+      permissions: await getUserDashboardPermissions(userId, role),
+      source: "user",
+      staffUserId: userId,
+    };
+  }
+  const soleId = await soleActiveUserIdForRole(role);
+  if (soleId) {
+    return {
+      permissions: await getUserDashboardPermissions(soleId, role),
+      source: "role-sole-user",
+      staffUserId: soleId,
+    };
+  }
+  return {
+    permissions: await getDashboardPermissions(role),
+    source: "role-slot",
+  };
 }
 
 const USER_PERM_SELECT =
@@ -385,9 +447,13 @@ function lockedNoteForRole(role: StaffUserRole): string | undefined {
   return undefined;
 }
 
+type UserPermSelectResult =
+  | { ok: true; data: Partial<DashboardPermissions> | null }
+  | { ok: false; tableMissing: boolean; message: string };
+
 async function selectUserPermissionsRow(
   staffUserId: string,
-): Promise<Partial<DashboardPermissions> | null> {
+): Promise<UserPermSelectResult> {
   const supabase = getSupabaseAdminClient();
   const { data, error } = await supabase
     .from("dashboard_user_permissions")
@@ -396,33 +462,53 @@ async function selectUserPermissionsRow(
     .maybeSingle();
   if (error) {
     console.error("dashboard_user_permissions select failed", error);
-    if (/does not exist/i.test(error.message ?? "")) {
-      throw new Error(
-        `dashboard_user_permissions unavailable: ${error.message}. Run supabase/migrations/20260341_dashboard_user_permissions.sql.`,
-      );
-    }
-    return null;
+    const tableMissing = /does not exist/i.test(error.message ?? "");
+    return {
+      ok: false,
+      tableMissing,
+      message: error.message ?? "select failed",
+    };
   }
-  return (data as Partial<DashboardPermissions> | null) ?? null;
+  return {
+    ok: true,
+    data: (data as Partial<DashboardPermissions> | null) ?? null,
+  };
 }
 
-/** Effective permissions for one management/reception user (falls back to role defaults). */
+/** Effective permissions for one management/reception/IT user (falls back to role defaults). */
 export async function getUserDashboardPermissions(
   staffUserId: string,
   role: DashboardRole,
 ): Promise<DashboardPermissions> {
   try {
-    const data = await selectUserPermissionsRow(staffUserId);
-    if (!data) {
+    const selected = await selectUserPermissionsRow(staffUserId);
+    if (!selected.ok) {
+      if (selected.tableMissing) {
+        throw new Error(
+          `dashboard_user_permissions unavailable: ${selected.message}. Run supabase/migrations/20260341_dashboard_user_permissions.sql.`,
+        );
+      }
+      // Do not upsert/overwrite on transient select errors — fall back read-only.
+      console.error(
+        "dashboard_user_permissions select error; using role-slot without overwrite",
+        selected.message,
+      );
+      return getDashboardPermissions(role);
+    }
+    if (!selected.data) {
       const defaults = await getDashboardPermissions(role);
       try {
-        return await upsertUserDashboardPermissions(staffUserId, role, defaults);
+        // Insert-only seed (no role-slot mirror) so first touch does not clobber
+        // an owner-tuned role-slot template for sibling users.
+        return await upsertUserDashboardPermissions(staffUserId, role, defaults, {
+          syncRoleSlot: false,
+        });
       } catch (seedErr) {
         console.error("dashboard_user_permissions seed failed", seedErr);
         return defaults;
       }
     }
-    return normalizeRow(role, data);
+    return normalizeRow(role, selected.data);
   } catch (err) {
     if (
       err instanceof Error &&
@@ -441,14 +527,30 @@ export async function upsertUserDashboardPermissions(
   staffUserId: string,
   role: DashboardRole,
   patch: Partial<Omit<DashboardPermissions, "role" | "updated_at">>,
+  options?: { syncRoleSlot?: boolean },
 ): Promise<DashboardPermissions> {
+  const syncRoleSlot = options?.syncRoleSlot !== false;
   let current: DashboardPermissions;
   try {
     const existing = await selectUserPermissionsRow(staffUserId);
-    current = existing
-      ? normalizeRow(role, existing)
-      : await getDashboardPermissions(role);
-  } catch {
+    if (existing.ok && existing.data) {
+      current = normalizeRow(role, existing.data);
+    } else if (existing.ok) {
+      current = await getDashboardPermissions(role);
+    } else if (existing.tableMissing) {
+      throw new Error(
+        `dashboard_user_permissions unavailable: ${existing.message}. Run supabase/migrations/20260341_dashboard_user_permissions.sql.`,
+      );
+    } else {
+      current = await getDashboardPermissions(role);
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      /dashboard_user_permissions unavailable/i.test(err.message)
+    ) {
+      throw err;
+    }
     current = defaultPermissionsForRole(role);
   }
   const next: DashboardPermissions = {
@@ -498,18 +600,66 @@ export async function upsertUserDashboardPermissions(
     );
   }
 
-  return normalizeRow(role, data as Partial<DashboardPermissions>);
+  const saved = normalizeRow(role, data as Partial<DashboardPermissions>);
+
+  // Keep role-slot in sync so env-bootstrap / legacy sessions without userId
+  // still pick up the latest owner save for this role after refresh.
+  if (syncRoleSlot) {
+    try {
+      await upsertDashboardPermissions(role, {
+        show_analytics: saved.show_analytics,
+        show_category_averages: saved.show_category_averages,
+        show_question_carousel: saved.show_question_carousel,
+        show_feedback_list: saved.show_feedback_list,
+        show_comments: saved.show_comments,
+        show_guest_details: saved.show_guest_details,
+        show_date_filters: saved.show_date_filters,
+        show_low_score_filter: saved.show_low_score_filter,
+        show_export: saved.show_export,
+        can_approve_feedback: saved.can_approve_feedback,
+      });
+    } catch (mirrorErr) {
+      console.error(
+        "dashboard_permissions role-slot mirror after user save failed",
+        mirrorErr,
+      );
+    }
+  }
+
+  return saved;
 }
 
-/** Seed per-user rights from role defaults when an editable dashboard user is created. */
+/**
+ * Seed per-user rights from role defaults when an editable dashboard user is
+ * created or gains an editable role. Never overwrites an existing row (owner
+ * saves must stick across later name/password/active edits).
+ */
 export async function seedUserDashboardPermissions(
   staffUserId: string,
   role: StaffUserRole,
 ): Promise<void> {
   if (!isEditableDashboardRole(role)) return;
   try {
+    const existing = await selectUserPermissionsRow(staffUserId);
+    if (!existing.ok) {
+      if (existing.tableMissing) {
+        console.error(
+          "seedUserDashboardPermissions skipped; table missing:",
+          existing.message,
+        );
+        return;
+      }
+      console.error(
+        "seedUserDashboardPermissions select failed; skip overwrite:",
+        existing.message,
+      );
+      return;
+    }
+    if (existing.data) return;
     const defaults = await getDashboardPermissions(role);
-    await upsertUserDashboardPermissions(staffUserId, role, defaults);
+    await upsertUserDashboardPermissions(staffUserId, role, defaults, {
+      syncRoleSlot: false,
+    });
   } catch (err) {
     console.error("seedUserDashboardPermissions failed", err);
   }

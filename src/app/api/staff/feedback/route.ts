@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  getDashboardPermissions,
+  resolveDashboardPermissionsForSession,
   type DashboardPermissions,
 } from "@/lib/dashboard-permissions";
 import { computeStaffAnalytics } from "@/lib/staff-analytics";
@@ -118,42 +118,41 @@ function normalizeRows(data: unknown[]): GuestFeedbackRow[] {
 async function permissionsForSession(session: {
   role: string;
   userId?: string;
-}): Promise<DashboardPermissions> {
+}): Promise<{
+  permissions: DashboardPermissions;
+  source: "owner" | "user" | "role-slot" | "role-sole-user" | "empty";
+}> {
   const { role, userId } = session;
   if (isOwnerRole(role)) {
-    return { ...OWNER_FULL };
+    return { permissions: { ...OWNER_FULL }, source: "owner" };
   }
   if (
     role === "management" ||
     role === "reception" ||
     role === "it_manager"
   ) {
-    if (userId) {
-      const { getUserDashboardPermissions } = await import(
-        "@/lib/dashboard-permissions"
-      );
-      return getUserDashboardPermissions(
-        userId,
-        role as "management" | "reception" | "it_manager",
-      );
-    }
-    return getDashboardPermissions(
-      role as "management" | "reception" | "it_manager",
+    const resolved = await resolveDashboardPermissionsForSession(
+      role,
+      userId,
     );
+    return { permissions: resolved.permissions, source: resolved.source };
   }
   // website_api has no dashboard; treat as empty
   return {
-    role: "reception",
-    show_analytics: false,
-    show_category_averages: false,
-    show_question_carousel: false,
-    show_feedback_list: false,
-    show_comments: false,
-    show_guest_details: false,
-    show_date_filters: false,
-    show_low_score_filter: false,
-    show_export: false,
-    can_approve_feedback: false,
+    permissions: {
+      role: "reception",
+      show_analytics: false,
+      show_category_averages: false,
+      show_question_carousel: false,
+      show_feedback_list: false,
+      show_comments: false,
+      show_guest_details: false,
+      show_date_filters: false,
+      show_low_score_filter: false,
+      show_export: false,
+      can_approve_feedback: false,
+    },
+    source: "empty",
   };
 }
 
@@ -167,7 +166,8 @@ export async function GET(request: Request) {
   }
 
   // Owner is always fully entitled — never gate by management permission rows.
-  const permissions = await permissionsForSession(session);
+  const resolved = await permissionsForSession(session);
+  const permissions = resolved.permissions;
   if (session.role === "reception") {
     permissions.show_question_carousel = false;
   }
@@ -320,6 +320,9 @@ export async function GET(request: Request) {
         canApprove: mayApprove,
         canMarkIrrelevant: canMarkIrrelevant(session.role),
         canViewPending: canViewPending(session.role),
+        /** How visibility was resolved — useful when debugging owner vs staff mismatch. */
+        permissionsSource: resolved.source,
+        hasSessionUserId: Boolean(session.userId),
         permissions: isOwnerRole(session.role)
           ? { ...OWNER_FULL, show_export: true }
           : permissions,
@@ -402,7 +405,7 @@ export async function PATCH(request: Request) {
   }
 
   if (action === "approve" || action === "reject") {
-    const permissions = await permissionsForSession(session);
+    const { permissions } = await permissionsForSession(session);
     const mayApprove = canApproveFeedback(session.role, {
       canApproveFeedback: permissions.can_approve_feedback,
     });

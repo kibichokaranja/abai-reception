@@ -12,7 +12,7 @@ import { defaultReceptionVisitWindow } from "@/lib/visit-date";
 
 /**
  * Staff desk dashboard (`/reception`).
- * Respects owner-configured dashboard_permissions (except question carousel).
+ * Respects owner-configured per-user dashboard visibility (except question carousel).
  * Always approved-only feedback.
  */
 export function ReceptionFeedbackList() {

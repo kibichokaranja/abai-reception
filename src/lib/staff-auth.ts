@@ -381,11 +381,13 @@ export async function createStaffSessionToken(
 ): Promise<string> {
   const payload: { role: StaffRole; userId?: string } = { role };
   if (userId) payload.userId = userId;
-  return new SignJWT(payload)
+  let builder = new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
-    .sign(getSecret());
+    .setExpirationTime(`${SESSION_TTL_SECONDS}s`);
+  // Also set standard `sub` so user identity survives if custom claims are dropped.
+  if (userId) builder = builder.setSubject(userId);
+  return builder.sign(getSecret());
 }
 
 function normalizeRole(raw: unknown): StaffRole | null {
@@ -406,10 +408,15 @@ async function verifySessionToken(
     const { payload } = await jwtVerify(token, getSecret());
     const role = normalizeRole(payload.role);
     if (!role) return null;
-    const userId =
+    const fromClaim =
       typeof payload.userId === "string" && payload.userId.length > 0
         ? payload.userId
         : undefined;
+    const fromSub =
+      typeof payload.sub === "string" && payload.sub.length > 0
+        ? payload.sub
+        : undefined;
+    const userId = fromClaim ?? fromSub;
     return userId ? { role, userId } : { role };
   } catch {
     return null;

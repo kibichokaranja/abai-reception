@@ -144,7 +144,10 @@ export function OwnerPermissionsEditor() {
         <p className="mt-1 text-sm text-abai-muted">
           Owner-only. Assign rights per created staff user (Management, Staff
           desk, and IT manager). New users appear here immediately after
-          create. Owner rights stay fixed; Website API has no dashboard.
+          create. Saves apply on that user’s next refresh or sign-in. Owner
+          rights stay fixed; Website API has no dashboard. IT pending/denied
+          queues stay available for the review gate even if review rows are
+          unchecked.
         </p>
       </div>
 
