@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDashboardPermissions } from "@/lib/dashboard-permissions";
+import { resolveDashboardPermissionsForSession } from "@/lib/dashboard-permissions";
 import {
   getStaffSessionFromRequest,
   isOwnerRole,
@@ -60,20 +60,11 @@ async function canExport(session: {
     session.role === "reception" ||
     session.role === "it_manager"
   ) {
-    if (session.userId) {
-      const { getUserDashboardPermissions } = await import(
-        "@/lib/dashboard-permissions"
-      );
-      const perms = await getUserDashboardPermissions(
-        session.userId,
-        session.role as "management" | "reception" | "it_manager",
-      );
-      return perms.show_export;
-    }
-    const perms = await getDashboardPermissions(
-      session.role as "management" | "reception" | "it_manager",
+    const { permissions } = await resolveDashboardPermissionsForSession(
+      session.role,
+      session.userId,
     );
-    return perms.show_export;
+    return permissions.show_export;
   }
   return false;
 }

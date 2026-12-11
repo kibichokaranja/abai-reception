@@ -467,7 +467,25 @@ export function StaffFeedbackList({
     () => new Set(),
   );
 
-  const effectivePermissions = permissions ?? OWNER_DEFAULTS;
+  // Until the API returns flags, hide sections for non-owner dashboards so we
+  // never flash full owner visibility while a tighter per-user row is loading.
+  const effectivePermissions =
+    permissions ??
+    (role === "owner" || canManageUsers || canEditPermissions
+      ? OWNER_DEFAULTS
+      : {
+          ...OWNER_DEFAULTS,
+          show_analytics: false,
+          show_category_averages: false,
+          show_question_carousel: false,
+          show_feedback_list: false,
+          show_comments: false,
+          show_guest_details: false,
+          show_date_filters: false,
+          show_low_score_filter: false,
+          show_export: false,
+          can_approve_feedback: false,
+        });
   const showGuestDetails =
     canManageUsers ||
     role === "owner" ||
