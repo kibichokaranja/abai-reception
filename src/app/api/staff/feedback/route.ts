@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  defaultPermissionsForRole,
   resolveDashboardPermissionsForSession,
   type DashboardPermissions,
 } from "@/lib/dashboard-permissions";
@@ -131,11 +132,20 @@ async function permissionsForSession(session: {
     role === "reception" ||
     role === "it_manager"
   ) {
-    const resolved = await resolveDashboardPermissionsForSession(
-      role,
-      userId,
-    );
-    return { permissions: resolved.permissions, source: resolved.source };
+    try {
+      const resolved = await resolveDashboardPermissionsForSession(
+        role,
+        userId,
+      );
+      return { permissions: resolved.permissions, source: resolved.source };
+    } catch (err) {
+      // Visibility lookup must not hide the pending queue or approved list.
+      console.error("dashboard permissions unavailable; using role defaults", err);
+      return {
+        permissions: defaultPermissionsForRole(role),
+        source: "role-slot",
+      };
+    }
   }
   // website_api has no dashboard; treat as empty
   return {
@@ -220,7 +230,24 @@ export async function GET(request: Request) {
       if (toParam) query = query.lte("visit_date", toParam);
     }
 
-    const { data, error } = await query;
+    const pendingCountPromise = canQueue
+      ? supabase
+          .from("guest_feedback")
+          .select("id", { count: "exact", head: true })
+          .eq("approval_status", "pending")
+      : Promise.resolve({ count: null as number | null, error: null });
+
+    const [{ data, error }, pendingCountResult] = await Promise.all([
+      query,
+      pendingCountPromise,
+    ]);
+    if (pendingCountResult.error) {
+      console.error("pending feedback count failed", pendingCountResult.error);
+    }
+    const pendingCount =
+      canQueue && !pendingCountResult.error
+        ? (pendingCountResult.count ?? 0)
+        : null;
     if (error) {
       console.error("staff feedback select failed", error);
       const detail = safeSupabaseError(error);
@@ -317,6 +344,7 @@ export async function GET(request: Request) {
         role: session.role,
         pendingMode: pendingOnly,
         deniedMode: deniedOnly,
+        pendingCount,
         canApprove: mayApprove,
         canMarkIrrelevant: canMarkIrrelevant(session.role),
         canViewPending: canViewPending(session.role),

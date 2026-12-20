@@ -449,6 +449,7 @@ export function StaffFeedbackList({
   const [apiCanApprove, setApiCanApprove] = useState(false);
   const [apiCanMarkIrrelevant, setApiCanMarkIrrelevant] = useState(false);
   const [apiCanViewPending, setApiCanViewPending] = useState(false);
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState("");
@@ -515,6 +516,7 @@ export function StaffFeedbackList({
         canApprove?: boolean;
         canMarkIrrelevant?: boolean;
         canViewPending?: boolean;
+        pendingCount?: number | null;
         error?: string;
         debug?: {
           urlHost?: string | null;
@@ -547,6 +549,11 @@ export function StaffFeedbackList({
       setApiCanApprove(Boolean(data.canApprove));
       setApiCanMarkIrrelevant(Boolean(data.canMarkIrrelevant));
       setApiCanViewPending(Boolean(data.canViewPending));
+      if (typeof data.pendingCount === "number") {
+        setPendingCount(data.pendingCount);
+      } else if (pendingMode) {
+        setPendingCount(list.length);
+      }
       // Drop detail expands for rows that are no longer in the list.
       setOpenDetailIds((prev) => {
         if (prev.size === 0) return prev;
@@ -744,6 +751,7 @@ export function StaffFeedbackList({
             }`}
           >
             Pending approval
+            {typeof pendingCount === "number" ? ` (${pendingCount})` : ""}
           </button>
           <button
             type="button"
@@ -757,6 +765,17 @@ export function StaffFeedbackList({
             Denied
           </button>
         </div>
+      ) : null}
+
+      {canViewPendingQueue &&
+      !pendingMode &&
+      typeof pendingCount === "number" &&
+      pendingCount > 0 ? (
+        <p className="rounded-xl border border-abai-gold/40 bg-abai-gold/[0.08] px-4 py-3 text-sm text-abai-navy">
+          {pendingCount} new guest submission{pendingCount === 1 ? "" : "s"}{" "}
+          waiting in Pending approval. New feedback stays pending until it is
+          approved, so it does not appear on the Approved list yet.
+        </p>
       ) : null}
 
       {reviewGateEmphasis ? (

@@ -28,6 +28,7 @@ export default async function StaffPage() {
         canManageUsers
         canEditPermissions
         canModerate
+        defaultPendingMode
       />
     </div>
   );

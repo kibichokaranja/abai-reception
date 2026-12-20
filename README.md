@@ -4,7 +4,7 @@ Front-desk / QR guest feedback for **Abai Lodges & Spa** (“Exclusivity Redefin
 
 - Guest kiosk form at `/` — **Guest Feedback**; conditional questions by services; room number; **server-side IP geofence** (no browser location prompt); consent required; thank-you welcome-back copy; footer **Powered by OrbitXSolutions** (pink **X**)
 - **Staff login** at **`/login`** — one shared username + password page for every staff role (and admin/owner); after sign-in you are routed to your role dashboard. Unauthenticated visits to `/staff`, `/management`, `/reception`, `/it`, or `/website` redirect here (optional `?next=`).
-- **Owner** dashboard `/staff` — time-of-day greeting after login; analytics, full-question carousel, pending queue, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (per-user toggles for management, staff desk, and IT manager, incl. grantable **approve pending**); **all rights**
+- **Owner** dashboard `/staff` — time-of-day greeting after login; opens on the **pending queue** so new guest submissions are visible before approval; analytics, full-question carousel, mark irrelevant, Abai-themed PDF / Excel export, create/edit/delete users (incl. IT manager + Website API roles; email-style usernames with `@` allowed), **dashboard visibility** editor (per-user toggles for management, staff desk, and IT manager, incl. grantable **approve pending**); **all rights**
 - **Management** dashboard `/management` — title **Management**; time-of-day greeting after login; can **see** pending; dashboards / approve live reviews only when owner grants those rights
 - **IT manager** dashboard `/it` — time-of-day greeting after login; review gate + dashboards follow owner visibility toggles (approve defaults on; mark irrelevant stays IT + owner)
 - **Staff desk** dashboard `/reception` — time-of-day greeting after login; **approved** feedback only; visibility controlled by owner
@@ -154,7 +154,7 @@ Returns up to **10** most recent **positive** approved reviews with comments fro
 ## Smoke-test (after SQL + Redeploy)
 
 1. `/` — Guest Feedback; no location prompt; off-network IP → exact Help Desk off-site error; print blanked; copy discourage. Room number only when Accommodation is selected. OS screenshots/camera photos cannot be blocked.
-2. `/login` — shared staff sign-in; owner lands on `/staff` (create user appears under Staff users **and** Dashboard visibility; assign rights per user).
+2. `/login` — shared staff sign-in; owner lands on `/staff` opened on **Pending approval** so new guest submissions are visible immediately (create user appears under Staff users **and** Dashboard visibility; assign rights per user).
 3. `/management` — pending visible; Approve only if grant on for that user; no Mark irrelevant.
 4. `/it` — opens on pending review gate; Approve → appears on approved dashboards + `/reviews`.
 5. `/reviews` — Abai navy/gold branding; copy says The most recent guest reviews at Abai Lodges & Spa.; shows “N reviews submitted” (all-time submissions); list remains positive-only, approved, up to 10.
