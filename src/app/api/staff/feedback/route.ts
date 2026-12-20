@@ -175,32 +175,34 @@ export async function GET(request: Request) {
     );
   }
 
-  // Owner is always fully entitled — never gate by management permission rows.
-  const resolved = await permissionsForSession(session);
-  const permissions = resolved.permissions;
-  if (session.role === "reception") {
-    permissions.show_question_carousel = false;
-  }
-
-  const { searchParams } = new URL(request.url);
-  const fromParam = parseIsoDate(searchParams.get("from"));
-  const toParam = parseIsoDate(searchParams.get("to"));
-  const canFilterLow =
-    isOwnerRole(session.role) ||
-    (permissions.show_low_score_filter &&
-      (session.role === "management" ||
-        session.role === "reception" ||
-        session.role === "it_manager"));
-  const lowOnly = canFilterLow && searchParams.get("low") === "1";
-  const hideIrrelevant = searchParams.get("hideIrrelevant") === "1";
-  // Pending / denied queues remain available to IT / management / owner
-  // regardless of review-row visibility; other sections still respect owner toggles.
-  const canQueue = canViewPending(session.role);
-  const pendingOnly = canQueue && searchParams.get("pending") === "1";
-  const deniedOnly =
-    canQueue && !pendingOnly && searchParams.get("denied") === "1";
-
   try {
+    // Owner is always fully entitled — never gate by management permission rows.
+    // IT / management lookups stay inside this try so a permissions failure
+    // returns JSON the dashboard can show, instead of an uncaught 500.
+    const resolved = await permissionsForSession(session);
+    const permissions = resolved.permissions;
+    if (session.role === "reception") {
+      permissions.show_question_carousel = false;
+    }
+
+    const { searchParams } = new URL(request.url);
+    const fromParam = parseIsoDate(searchParams.get("from"));
+    const toParam = parseIsoDate(searchParams.get("to"));
+    const canFilterLow =
+      isOwnerRole(session.role) ||
+      (permissions.show_low_score_filter &&
+        (session.role === "management" ||
+          session.role === "reception" ||
+          session.role === "it_manager"));
+    const lowOnly = canFilterLow && searchParams.get("low") === "1";
+    const hideIrrelevant = searchParams.get("hideIrrelevant") === "1";
+    // Pending / denied queues remain available to IT / management / owner
+    // regardless of review-row visibility; other sections still respect owner toggles.
+    const canQueue = canViewPending(session.role);
+    const pendingOnly = canQueue && searchParams.get("pending") === "1";
+    const deniedOnly =
+      canQueue && !pendingOnly && searchParams.get("denied") === "1";
+
     const supabase = getSupabaseAdminClient();
     let query = supabase
       .from("guest_feedback")
@@ -230,24 +232,47 @@ export async function GET(request: Request) {
       if (toParam) query = query.lte("visit_date", toParam);
     }
 
-    const pendingCountPromise = canQueue
-      ? supabase
-          .from("guest_feedback")
-          .select("id", { count: "exact", head: true })
-          .eq("approval_status", "pending")
-      : Promise.resolve({ count: null as number | null, error: null });
+    const countHead = () =>
+      supabase.from("guest_feedback").select("id", { count: "exact", head: true });
+    const statusCountPromise = canQueue
+      ? Promise.all([
+          countHead(),
+          countHead().eq("approval_status", "pending"),
+          countHead().eq("approval_status", "approved"),
+          countHead().eq("approval_status", "rejected"),
+        ])
+      : Promise.resolve(null);
 
-    const [{ data, error }, pendingCountResult] = await Promise.all([
+    const [{ data, error }, statusCountResults] = await Promise.all([
       query,
-      pendingCountPromise,
+      statusCountPromise,
     ]);
-    if (pendingCountResult.error) {
-      console.error("pending feedback count failed", pendingCountResult.error);
+    let pendingCount: number | null = null;
+    let statusCounts: {
+      total: number;
+      pending: number;
+      approved: number;
+      denied: number;
+    } | null = null;
+    if (statusCountResults) {
+      const [totalRes, pendingRes, approvedRes, deniedRes] = statusCountResults;
+      const countError =
+        totalRes.error ||
+        pendingRes.error ||
+        approvedRes.error ||
+        deniedRes.error;
+      if (countError) {
+        console.error("feedback status count failed", countError);
+      } else {
+        statusCounts = {
+          total: totalRes.count ?? 0,
+          pending: pendingRes.count ?? 0,
+          approved: approvedRes.count ?? 0,
+          denied: deniedRes.count ?? 0,
+        };
+        pendingCount = statusCounts.pending;
+      }
     }
-    const pendingCount =
-      canQueue && !pendingCountResult.error
-        ? (pendingCountResult.count ?? 0)
-        : null;
     if (error) {
       console.error("staff feedback select failed", error);
       const detail = safeSupabaseError(error);
@@ -345,6 +370,7 @@ export async function GET(request: Request) {
         pendingMode: pendingOnly,
         deniedMode: deniedOnly,
         pendingCount,
+        statusCounts,
         canApprove: mayApprove,
         canMarkIrrelevant: canMarkIrrelevant(session.role),
         canViewPending: canViewPending(session.role),
