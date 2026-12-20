@@ -449,6 +449,13 @@ export function StaffFeedbackList({
   const [apiCanApprove, setApiCanApprove] = useState(false);
   const [apiCanMarkIrrelevant, setApiCanMarkIrrelevant] = useState(false);
   const [apiCanViewPending, setApiCanViewPending] = useState(false);
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [statusCounts, setStatusCounts] = useState<{
+    total: number;
+    pending: number;
+    approved: number;
+    denied: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState("");
@@ -515,6 +522,13 @@ export function StaffFeedbackList({
         canApprove?: boolean;
         canMarkIrrelevant?: boolean;
         canViewPending?: boolean;
+        pendingCount?: number | null;
+        statusCounts?: {
+          total: number;
+          pending: number;
+          approved: number;
+          denied: number;
+        } | null;
         error?: string;
         debug?: {
           urlHost?: string | null;
@@ -547,6 +561,14 @@ export function StaffFeedbackList({
       setApiCanApprove(Boolean(data.canApprove));
       setApiCanMarkIrrelevant(Boolean(data.canMarkIrrelevant));
       setApiCanViewPending(Boolean(data.canViewPending));
+      if (typeof data.pendingCount === "number") {
+        setPendingCount(data.pendingCount);
+      } else if (pendingMode) {
+        setPendingCount(list.length);
+      }
+      if (data.statusCounts) {
+        setStatusCounts(data.statusCounts);
+      }
       // Drop detail expands for rows that are no longer in the list.
       setOpenDetailIds((prev) => {
         if (prev.size === 0) return prev;
@@ -559,7 +581,10 @@ export function StaffFeedbackList({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
+      setRows([]);
+      setStatsRows([]);
       setAnalytics(null);
+      setStatusCounts(null);
     } finally {
       setLoading(false);
     }
@@ -577,12 +602,19 @@ export function StaffFeedbackList({
   const countLabel = useMemo(() => {
     if (loading) return "Loading…";
     if (pendingMode) {
-      return `${rows.length} pending · ${publicCandidateCount} public candidate${
+      const pendingLabel = `${rows.length} pending · ${publicCandidateCount} public candidate${
         publicCandidateCount === 1 ? "" : "s"
       }`;
+      if (statusCounts) {
+        return `${pendingLabel} · ${statusCounts.total} stored · ${statusCounts.approved} approved`;
+      }
+      return pendingLabel;
     }
     if (deniedMode) {
       return `${rows.length} denied`;
+    }
+    if (statusCounts) {
+      return `${rows.length} shown · ${statusCounts.total} stored · ${statusCounts.pending} pending · ${statusCounts.approved} approved`;
     }
     if (!effectivePermissions.show_feedback_list && analytics) {
       return `${analytics.total} response${analytics.total === 1 ? "" : "s"}`;
@@ -596,6 +628,7 @@ export function StaffFeedbackList({
     pendingMode,
     deniedMode,
     publicCandidateCount,
+    statusCounts,
   ]);
 
   const allowExport =
@@ -744,6 +777,7 @@ export function StaffFeedbackList({
             }`}
           >
             Pending approval
+            {typeof pendingCount === "number" ? ` (${pendingCount})` : ""}
           </button>
           <button
             type="button"
@@ -757,6 +791,17 @@ export function StaffFeedbackList({
             Denied
           </button>
         </div>
+      ) : null}
+
+      {canViewPendingQueue &&
+      !pendingMode &&
+      typeof pendingCount === "number" &&
+      pendingCount > 0 ? (
+        <p className="rounded-xl border border-abai-gold/40 bg-abai-gold/[0.08] px-4 py-3 text-sm text-abai-navy">
+          {pendingCount} new guest submission{pendingCount === 1 ? "" : "s"}{" "}
+          waiting in Pending approval. New feedback stays pending until it is
+          approved, so it does not appear on the Approved list yet.
+        </p>
       ) : null}
 
       {reviewGateEmphasis ? (
@@ -993,17 +1038,37 @@ export function StaffFeedbackList({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.length === 0 && !loading ? (
+                  {rows.length === 0 && !loading && !error ? (
                     <tr>
                       <td
                         colSpan={tableColCount}
                         className="px-3 py-8 text-center text-abai-muted"
                       >
                         {pendingMode
-                          ? "No pending submissions."
+                          ? statusCounts && statusCounts.approved > 0
+                            ? `No pending submissions. ${statusCounts.approved} approved review${
+                                statusCounts.approved === 1 ? "" : "s"
+                              } ${
+                                statusCounts.approved === 1 ? "is" : "are"
+                              } on the Approved tab.`
+                            : statusCounts && statusCounts.total > 0
+                              ? `No pending submissions. ${statusCounts.total} stored review${
+                                  statusCounts.total === 1 ? "" : "s"
+                                } in other statuses.`
+                              : "No pending submissions."
                           : deniedMode
                             ? "No denied reviews."
                             : "No feedback matches these filters."}
+                      </td>
+                    </tr>
+                  ) : null}
+                  {rows.length === 0 && !loading && error ? (
+                    <tr>
+                      <td
+                        colSpan={tableColCount}
+                        className="px-3 py-8 text-center text-abai-muted"
+                      >
+                        Feedback could not be loaded. See the error above.
                       </td>
                     </tr>
                   ) : null}
